@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boxolotl: virtual machines for your Mac, the Hyper-V Manager way</title>
+<meta name="description" content="A free, open source virtual machine manager for Macs with Apple silicon. Run Linux, Windows 11 and macOS, with checkpoints, virtual switches and a shared clipboard.">
+<link rel="canonical" href="https://boxolotl.thermozen.xyz/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://boxolotl.thermozen.xyz/">
+<meta property="og:title" content="Boxolotl">
+<meta property="og:description" content="Virtual machines for your Mac, the Hyper-V Manager way. Free and open source.">
+<meta property="og:image" content="https://boxolotl.thermozen.xyz/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="img/symbol.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/touch.png">
+<link rel="stylesheet" href="style.css">
+<script src="copy.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+
+<header class="top">
+  <a class="logo" href="#main" aria-label="Boxolotl">
+    <picture>
+      <source srcset="img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="img/logo-light.svg" alt="" width="149" height="45">
+    </picture>
+  </a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#install">Install</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/not-ilyaas/Boxolotl">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="words">
+    <h1>Virtual machines for your Mac, the <span class="whole">Hyper-V</span> Manager way</h1>
+    <p>Run Linux, Windows 11 and macOS side by side. Go back to a checkpoint when something breaks, and connect your machines with virtual switches.</p>
+    <p class="buttons">
+      <a class="button primary" data-file href="https://github.com/not-ilyaas/Boxolotl/releases">Download</a>
+      <a class="button" href="https://github.com/not-ilyaas/Boxolotl">Source code</a>
+    </p>
+    <p class="small">Free and open source. Needs Apple silicon and macOS 14 or newer.<br>This is <span data-version>an early test version</span>: <a href="#early">what that means</a>.</p>
+  </div>
+  <figure class="window">
+    <!-- The axolotl of the logo. Here it holds on to the window instead of its box. -->
+    <svg class="axolotl" viewBox="0 14 200 117" aria-hidden="true">
+      <clipPath id="edge"><path d="M0 0H200V114H0z"/></clipPath>
+      <g clip-path="url(#edge)"><g class="head">
+        <g stroke="#F4597B" stroke-linecap="round" fill="none">
+          <path stroke-width="11" d="M62 66 30 24M138 66 170 24M54 84 9 58M146 84 191 58M54 100 6 97M146 100 194 97"/>
+          <path stroke-width="6.5" d="M46 45 50.1 33.1M46 45 33.4 45.8M37 33.2 41.1 21.3M37 33.2 24.4 34M154 45 166.6 45.8M154 45 149.9 33.1M163 33.2 175.6 34M163 33.2 158.9 21.3M31.5 71 30.7 58.4M31.5 71 20.2 76.6M18.9 63.7 18.1 51.1M18.9 63.7 7.6 69.3M168.5 71 179.8 76.6M168.5 71 169.3 58.4M181.1 63.7 192.4 69.3M181.1 63.7 181.9 51.1M30 98.5 23.7 87.6M30 98.5 22.4 108.5M16.6 97.7 10.2 86.7M16.6 97.7 8.9 107.7M170 98.5 177.6 108.5M170 98.5 176.3 87.6M183.4 97.7 191.1 107.7M183.4 97.7 189.8 86.7"/>
+        </g>
+        <rect x="44" y="36" width="112" height="104" rx="38" fill="#FFB3C1"/>
+        <g class="eyes"><circle cx="70" cy="78" r="7.5" fill="#2A1B3D"/><circle cx="130" cy="78" r="7.5" fill="#2A1B3D"/><circle cx="72.6" cy="75.2" r="2.5" fill="#fff"/><circle cx="132.6" cy="75.2" r="2.5" fill="#fff"/></g>
+        <g fill="#F4597B" opacity=".55"><ellipse cx="62" cy="93" rx="8" ry="5"/><ellipse cx="138" cy="93" rx="8" ry="5"/></g>
+        <path d="M84 88Q100 103 116 88" stroke="#2A1B3D" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      </g></g>
+      <g fill="#FF93A9"><rect x="50" y="107" width="10.5" height="20" rx="5.25"/><rect x="60.5" y="107" width="10.5" height="23" rx="5.25"/><rect x="71" y="107" width="10.5" height="20" rx="5.25"/><rect x="118" y="107" width="10.5" height="20" rx="5.25"/><rect x="128.5" y="107" width="10.5" height="23" rx="5.25"/><rect x="139" y="107" width="10.5" height="20" rx="5.25"/></g>
+    </svg>
+    <picture>
+      <source srcset="img/machine-dark.webp" media="(max-width: 640px) and (prefers-color-scheme: dark)" width="1284" height="1120">
+      <source srcset="img/machine-light.webp" media="(max-width: 640px)" width="1284" height="1120">
+      <source srcset="img/main-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="img/main-light.webp" width="2360" height="1520" alt="Boxolotl's window. On the left a list of four machines: Fedora desktop, macOS, Web server and Windows 11, three of them running. On the right the web server with its screen, buttons to pause, save and shut down, and graphs of processor and memory.">
+    </picture>
+    <figcaption>Boxolotl's window, with sample machines</figcaption>
+  </figure>
+</section>
+
+<section class="three" aria-label="Systems">
+  <div>
+    <h2>Linux</h2>
+    <p>Choose Ubuntu or Fedora, type a name and a password, and the machine starts without an installer. With a desktop too, if you like. Any other system for ARM64 installs from its own disc image.</p>
+  </div>
+  <div>
+    <h2>Windows 11</h2>
+    <p>Installs from Microsoft's ARM image and runs in QEMU. It has sound, a screen that follows its window, and copy and paste with your Mac. You bring the licence.</p>
+  </div>
+  <div>
+    <h2>macOS</h2>
+    <p>Boxolotl downloads macOS from Apple and installs it. Try a new version, or keep an app away from your own files. Text and pictures copy in both directions.</p>
+  </div>
+</section>
+
+<section class="pair">
+  <div class="words">
+    <h2>Break something, then go back</h2>
+    <p>A checkpoint keeps the disk as it is now, and the memory too if you want. macOS makes the copy in an instant, and it takes no extra space until something changes. There are no disk chains to merge later.</p>
+  </div>
+  <picture>
+    <source srcset="img/checkpoints-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="img/checkpoints-light.webp" width="1284" height="520" loading="lazy" alt="A tree of three checkpoints: Fresh installation, Web server works, Before the update. The axolotl at the end marks where the machine is now.">
+  </picture>
+</section>
+
+<section class="pair">
+  <div class="words">
+    <h2>One form instead of a wizard</h2>
+    <p>Boxolotl suggests processors and memory that suit your Mac, and leaves 4 GB for macOS unless you say otherwise. Everything else is in the settings when you need it.</p>
+  </div>
+  <picture>
+    <source srcset="img/create-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="img/create-light.webp" width="1276" height="1134" loading="lazy" alt="The New machine window with one form: the kind of system, name, user, password, processors, memory and disk size.">
+  </picture>
+</section>
+
+<section id="features">
+  <h2>What you know from <span class="whole">Hyper-V</span>, and where it stands</h2>
+  <p class="lead">Boxolotl is young. This list says what has worked on a real Mac, and what has only been tested with simulated machines so far.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Features">
+  <table>
+    <thead><tr><th>In Hyper-V Manager</th><th>In Boxolotl</th></tr></thead>
+    <tbody>
+      <tr class="part"><th colspan="2" scope="rowgroup">Works on a Mac</th></tr>
+      <tr><th scope="row">Checkpoints</th><td>With or without memory, in a tree. For Windows, only the disks</td></tr>
+      <tr><th scope="row">Virtual switches</th><td>NAT, private and external, with VLANs. External switches need <span class="whole">macOS 26</span></td></tr>
+      <tr><th scope="row">NAT port mappings</th><td>A port of your Mac leads to a server in a machine, also from your phone</td></tr>
+      <tr><th scope="row">Enhanced session</th><td>A shared clipboard with Linux desktops, Windows and macOS, sound, and a screen that follows its window</td></tr>
+      <tr><th scope="row">Quick Create</th><td>Ready-made Ubuntu and Fedora, with your own user</td></tr>
+      <tr><th scope="row">Automatic stop action</th><td>Restart your Mac: Linux machines are saved first and go on afterwards</td></tr>
+      <tr class="part"><th colspan="2" scope="rowgroup">Written, not tried on a Mac yet</th></tr>
+      <tr><th scope="row">Import</th><td>Machines exported from Hyper-V, with their settings and disks</td></tr>
+      <tr><th scope="row">Replica and moving</th><td>To another Mac, over SSH</td></tr>
+      <tr><th scope="row">VHD and VHDX</th><td>Create, convert, resize, compact and merge</td></tr>
+      <tr><th scope="row">Generation 1</th><td>Old systems that start from a BIOS. They are emulated, which is slow</td></tr>
+      <tr><th scope="row">Pass-through disks</th><td>USB sticks and drives for a running machine</td></tr>
+      <tr><th scope="row">PowerShell module</th><td>The <code>boxolotl</code> command, which can answer in JSON</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Some things a Mac cannot do, such as shielded machines or Secure Boot for Windows on ARM. The <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/docs/PARITY.md">full list</a> says so for every feature.</p>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <ol>
+    <li><p><a class="button primary" data-file href="https://github.com/not-ilyaas/Boxolotl/releases">Download Boxolotl</a></p><p>The file is called <code>Boxolotl-mac.tar.gz</code>.</p></li>
+    <li><p>Open it in your Downloads folder, so that it unpacks.</p></li>
+    <li><p>Open Terminal and run this:</p>
+      <div class="command"><code>bash ~/Downloads/Boxolotl/install.sh</code><button type="button" class="button" hidden>Copy</button></div></li>
+  </ol>
+  <p>Why Terminal? macOS only lets signed programs run virtual machines, and Boxolotl has no paid Apple signature yet. The script copies the app to Applications and signs it on your own Mac. You can <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/scripts/cross/install.sh">read it</a> first.</p>
+  <p>For Windows you also need QEMU: with <a href="https://brew.sh">Homebrew</a>, run <code class="whole">brew install qemu</code>. The <a href="https://github.com/not-ilyaas/Boxolotl#windows-11">steps for Windows 11</a> are on GitHub.</p>
+</section>
+
+<section id="questions">
+  <h2>Questions</h2>
+  <details id="early"><summary>Is it finished?</summary>
+    <p>No. Linux, Windows 11 and macOS run, but so far Boxolotl has only been tried on one MacBook Air. Keep a copy of everything that matters to you outside your machines. When a new version is out, the app tells you.</p></details>
+  <details><summary>Does it work on a Mac with an Intel processor?</summary>
+    <p>No. You need a Mac with an M1 or a newer Apple chip, and macOS 14 or newer.</p></details>
+  <details><summary>Can it run Windows or Linux made for Intel?</summary>
+    <p>QEMU can emulate other processors, but that is slow. Use the ARM version of a system when there is one.</p></details>
+  <details><summary>Does Windows 11 run without a TPM?</summary>
+    <p>QEMU has no Secure Boot for ARM, and its TPM does not work on Apple silicon yet. Boxolotl can turn off that check in Windows Setup, and asks you before it does. Microsoft does not support Windows 11 this way: some updates may not install.</p></details>
+  <details><summary>What does it send home?</summary>
+    <p>Nothing about you or your machines. There is no account and no tracking. Once a day the app asks GitHub whether a newer version is out, and you can turn that off. This page has no tracking either.</p></details>
+  <details><summary>What does it cost?</summary>
+    <p>Nothing. The code is under the Apache License 2.0: you may use, change and share it.</p></details>
+  <details><summary>How is it made?</summary>
+    <p>With a lot of help from AI. Claude Code writes most of the code. The maintainer decides what gets built and tries it on a real Mac, and automatic tests check every change.</p></details>
+  <details><summary>Something does not work. What now?</summary>
+    <p><a href="https://github.com/not-ilyaas/Boxolotl/issues/new/choose">Tell us on GitHub</a>. In Boxolotl's settings, "Copy these details" gives you what we need to know about your Mac.</p></details>
+</section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/not-ilyaas/Boxolotl/releases">All versions</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/docs/PLAN.md">Development plan</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/SECURITY.md">Report a weakness</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/LICENSE">Apache License 2.0</a></p>
+  <p>© 2026 not-ilyaas. Boxolotl is not connected to Microsoft or Apple. <span class="whole">Hyper-V</span> and Windows are trademarks of Microsoft, macOS is a trademark of Apple.</p>
+</footer>
+</body>
+</html>
