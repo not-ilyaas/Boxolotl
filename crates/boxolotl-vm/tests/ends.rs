@@ -46,7 +46,8 @@ impl Home {
         loop {
             let s = self.summary(id);
             if let (Some("off"), Some(t)) = (s["state"].as_str(), s["trouble"].as_str())
-                && (s["interrupted"] == false || t.contains("Ended with"))
+                // How a process ended is only noted where machines are real.
+                && (s["interrupted"] == false || t.contains("Ended with") || (cfg!(windows) && t.contains("terrible")))
             {
                 return t.into();
             }

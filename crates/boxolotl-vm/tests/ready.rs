@@ -3,6 +3,7 @@
 use boxolotl_core::manager::Manager;
 use boxolotl_core::store::Paths;
 use serde_json::{Value, json};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ1Wm0Xc3vYkq2mZr4bq0Vb1p7mXf0T3x1yQd9d2Jq5T me@mac";
@@ -39,8 +40,9 @@ fn a_ready_made_machine_has_a_disc_for_its_first_start() {
     let id = finish(new(json!({}), json!({})).unwrap());
     let v = ask("vm.get", json!({"id": id}));
     let drives = v["config"]["drives"].as_array().unwrap();
-    let short: Vec<_> = drives.iter().map(|d| (d["kind"].as_str().unwrap(), d["bus"].as_str().unwrap(), d["path"].as_str().unwrap(), d["read_only"] == true)).collect();
-    assert_eq!(short, [("hard", "virtio", "Disks/Web.img", false), ("hard", "virtio", "Disks/First start.iso", true)]);
+    let short: Vec<_> = drives.iter().map(|d| (d["kind"].as_str().unwrap(), d["bus"].as_str().unwrap(), Path::new(d["path"].as_str().unwrap()), d["read_only"] == true)).collect();
+    // As paths, since Windows writes them with "\\".
+    assert_eq!(short, [("hard", "virtio", Path::new("Disks/Web.img"), false), ("hard", "virtio", Path::new("Disks/First start.iso"), true)]);
     let folder = std::path::PathBuf::from(v["folder"].as_str().unwrap());
     let disc = folder.join("Disks/First start.iso");
     let text = String::from_utf8_lossy(&std::fs::read(&disc).unwrap()).into_owned();
@@ -63,7 +65,7 @@ fn a_ready_made_machine_has_a_disc_for_its_first_start() {
     let copy = finish(ask("vm.clone", json!({"id": id, "name": "Web 2"})));
     let c = ask("vm.get", json!({"id": copy}));
     let read = |v: &Value| {
-        let disc = std::path::Path::new(v["folder"].as_str().unwrap()).join("Disks/First start.iso");
+        let disc = Path::new(v["folder"].as_str().unwrap()).join("Disks/First start.iso");
         #[cfg(unix)]
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&disc).unwrap().permissions()) & 0o777, 0o600);
         String::from_utf8_lossy(&std::fs::read(disc).unwrap()).into_owned()

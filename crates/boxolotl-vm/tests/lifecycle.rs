@@ -589,7 +589,11 @@ fn each_machine_runs_under_its_name() {
         h.act(&id, "turn_off");
         h.until("the process to end", || h.state(&id) == "off");
     }
-    h.ask("vm.delete", json!({"id": id}));
+    // Windows keeps the folder of a process that is still leaving.
+    h.until("the machine to go", || match h.m.call("vm.delete", json!({"id": id})) {
+        Err(e) if !cfg!(windows) => panic!("{e:?}"),
+        r => r.is_ok(),
+    });
     assert!(!own.exists());
 }
 

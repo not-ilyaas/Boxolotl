@@ -1308,6 +1308,10 @@ fn window_size(mtm: MainThreadMarker, mut w: f64, mut h: f64, retina: bool) -> N
 /// The guest was just asked for another size of its screen, in Boxolotl itself.
 /// The window follows, so that it does not ask for its own size again.
 pub fn size_chosen(d: &Display) {
+    // In a test there is no window, and nobody serves the main thread.
+    if cfg!(test) {
+        return;
+    }
     let size = (d.width, d.height);
     on_main(|mtm| {
         let window = UI.with_borrow_mut(|u| {
@@ -1477,7 +1481,10 @@ fn can_choose(item: &NSMenuItem) -> bool {
 
 /// Somebody chose another zoom in Boxolotl itself.
 pub fn zoom_chosen(zoom: u32) {
-    on_main(|_| set_zoom(|_| zoom));
+    // As above.
+    if !cfg!(test) {
+        on_main(|_| set_zoom(|_| zoom));
+    }
 }
 
 /// Returns the new zoom if it changed.
