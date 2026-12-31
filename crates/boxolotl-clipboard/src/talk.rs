@@ -115,8 +115,16 @@ mod tests {
 
     fn pair() -> (UnixStream, UnixStream) {
         let (a, b) = UnixStream::pair().unwrap();
-        a.set_nonblocking(true).unwrap();
-        b.set_nonblocking(true).unwrap();
+        for s in [&a, &b] {
+            s.set_nonblocking(true).unwrap();
+            // As little as macOS gives them, so that a large copy goes in many parts.
+            for what in [libc::SO_SNDBUF, libc::SO_RCVBUF] {
+                let size: libc::c_int = 8192;
+                // SAFETY: the option is a number, which lives until the call is over.
+                let r = unsafe { libc::setsockopt(s.as_raw_fd(), libc::SOL_SOCKET, what, (&raw const size).cast(), 4) };
+                assert_eq!(r, 0);
+            }
+        }
         (a, b)
     }
 
@@ -139,19 +147,19 @@ mod tests {
         let done = std::thread::spawn(move || {
             let board = Fake::default();
             let mut side = Side::new(board.clone(), role);
-            let last = std::cell::RefCell::new(None);
+            let last = std::cell::Cell::new(0);
             run(
                 line,
                 &mut side,
                 &|| {
-                    // Called at every look, so it can act for the user here.
-                    if board.now() != *last.borrow() {
-                        *last.borrow_mut() = board.now();
+                    // Called at every look, so it can act for the user here. That is
+                    // thousands of times for a large copy, so it only compares numbers.
+                    if last.replace(board.count()) != board.count() {
                         let _ = tell.send(board.now().unwrap());
                     }
                     if let Ok(c) = orders.try_recv() {
                         board.copy(c);
-                        *last.borrow_mut() = board.now();
+                        last.set(board.count());
                     }
                     Some(Gate::OPEN)
                 },
