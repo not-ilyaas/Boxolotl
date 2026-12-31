@@ -1,0 +1,31 @@
+name: Something does not work
+description: A machine does not start, a feature misbehaves, or Boxolotl says something wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what came instead? A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: Your Boxolotl and your Mac
+      description: In Boxolotl, open Settings, choose "Copy these details" at the bottom, and paste them here.
+    validations:
+      required: true
+  - type: input
+    id: guest
+    attributes:
+      label: The system in the machine
+      placeholder: Windows 11, ready-made Ubuntu with a desktop, macOS 26...
+  - type: textarea
+    id: log
+    attributes:
+      label: worker.log
+      description: |
+        If it is about one machine: its folder is at the bottom of its overview, and `worker.log` is in it.
+        Look through the text first. It can hold names of machines, files and folders, and addresses in your network.
+      render: text

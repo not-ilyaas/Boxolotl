@@ -1,0 +1,9 @@
+# macOS raises an exception when an event that has nothing to do with keys is asked
+# for these. No compiler and no test on another system notices, so only one
+# function may call them: KeyPress::of in crates/boxolotl-vm/src/apple.rs.
+disallowed-methods = [
+    { path = "objc2_app_kit::NSEvent::keyCode", reason = "raises for clicks; use KeyPress::of", allow-invalid = true },
+    { path = "objc2_app_kit::NSEvent::isARepeat", reason = "raises for clicks; use KeyPress::of", allow-invalid = true },
+    { path = "objc2_app_kit::NSEvent::characters", reason = "raises for clicks; use KeyPress::of", allow-invalid = true },
+    { path = "objc2_app_kit::NSEvent::charactersIgnoringModifiers", reason = "raises for clicks; use KeyPress::of", allow-invalid = true },
+]

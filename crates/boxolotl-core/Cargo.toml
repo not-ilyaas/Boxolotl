@@ -1,0 +1,23 @@
+[package]
+name = "boxolotl-core"
+description = "Platform-neutral core of Boxolotl: VM model, disks, checkpoints, virtual switches and the manager API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+plist = "1.11"
+miniz_oxide = { version = "0.9.1", default-features = false }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "network"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1.2"

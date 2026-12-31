@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": ["run", "-p", "boxolotl-core", "--example", "dev_server"],
+      "port": 4177
+    }
+  ]
+}

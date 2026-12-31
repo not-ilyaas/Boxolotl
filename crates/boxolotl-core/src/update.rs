@@ -1,0 +1,243 @@
+//! Tells whether a newer Boxolotl is out. It asks GitHub for the list of versions
+//! at most once a day, unless the user turned that off. The request says nothing
+//! about this Mac or its machines. Nothing is downloaded or installed.
+
+use crate::about::{SOURCE, about};
+use crate::store::{Paths, write_json};
+use crate::{Error, Result, now_ms, web};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+/// A version without it is still being published.
+const PACKAGE: &str = "Boxolotl-mac.tar.gz";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Update {
+    /// The version's name on GitHub.
+    pub tag: String,
+    /// The same for people.
+    pub version: String,
+    pub notes: String,
+    pub url: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Known {
+    checked_ms: u64,
+    newest: Option<Update>,
+    /// The user closed the message about this one.
+    hidden: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Answer {
+    pub update: Option<Update>,
+    pub hidden: bool,
+}
+
+/// The parts of a version, and the number of a test before it.
+type Number = (u32, u32, u32, u32);
+/// The finished version comes after all of its tests.
+const FINISHED: u32 = u32::MAX;
+
+/// Reads `v0.2.0` and `v0.2.0-test.30`, and nothing else.
+fn number(tag: &str) -> Option<Number> {
+    let digits = |s: &str| s.parse::<u32>().ok().filter(|n| n.to_string() == s);
+    let (version, test) = match tag.strip_prefix('v')?.split_once("-test.") {
+        Some((v, t)) => (v, digits(t).filter(|t| *t != FINISHED)?),
+        None => (tag.strip_prefix('v')?, FINISHED),
+    };
+    let mut parts = version.split('.').map(digits);
+    let n = (parts.next()??, parts.next()??, parts.next()??, test);
+    parts.next().is_none().then_some(n)
+}
+
+fn mine() -> Number {
+    let a = about();
+    let (x, y, z, _) = number(&format!("v{}", a.version)).unwrap_or_default();
+    (x, y, z, a.test.unwrap_or(FINISHED))
+}
+
+fn update(tag: &str, notes: &str) -> Option<Update> {
+    let (x, y, z, test) = number(tag)?;
+    let version = format!("{x}.{y}.{z}");
+    Some(Update {
+        tag: tag.to_owned(),
+        version: if test == FINISHED { version } else { format!("{version}, test {test}") },
+        notes: notes.replace('\r', "").trim().chars().take(20_000).collect(),
+        // Not the address in the list, so that nobody can send people elsewhere.
+        url: format!("https://{SOURCE}/releases/tag/{tag}"),
+    })
+}
+
+/// The newest version in GitHub's list that is newer than ours. Test versions
+/// are only for people who have one.
+fn newest(list: &str, mine: Number) -> Result<Option<Update>> {
+    let all: Vec<Value> =
+        serde_json::from_str(list).map_err(|_| Error::new("download", "GitHub sent something unexpected. Try again later."))?;
+    let good = |r: &&Value| {
+        r["draft"] != true
+            && (r["prerelease"] != true || mine.3 != FINISHED)
+            && r["assets"].as_array().is_some_and(|a| a.iter().any(|a| a["name"] == PACKAGE && a["state"] == "uploaded"))
+    };
+    let found = all.iter().filter(good).filter_map(|r| {
+        let tag = r["tag_name"].as_str()?;
+        let n = number(tag).filter(|n| *n > mine && (n.3 == FINISHED || mine.3 != FINISHED))?;
+        Some((n, update(tag, r["body"].as_str().unwrap_or(""))?))
+    });
+    Ok(found.max_by_key(|(n, _)| *n).map(|(_, u)| u))
+}
+
+/// Where the list is. The preview must not ask for it, only for a list of its own.
+fn address() -> Option<String> {
+    if cfg!(target_os = "macos") && std::env::var_os("BOXOLOTL_PREVIEW").is_none() {
+        let name = SOURCE.trim_start_matches("github.com/");
+        // The most it gives at once: the list does not start with the newest.
+        return Some(format!("https://api.github.com/repos/{name}/releases?per_page=100"));
+    }
+    std::env::var("BOXOLOTL_RELEASES").ok()
+}
+
+/// `now`: the user wants to know, so it asks in any case and says what is wrong.
+pub fn check(paths: &Paths, now: bool) -> Result<Answer> {
+    look(paths, now, mine(), now_ms(), || {
+        let from = address().ok_or_else(|| Error::unsupported("The preview does not look for new versions."))?;
+        web::text(&from).map_err(|e| Error::new("download", format!("Boxolotl could not look for new versions. {}", e.message)))
+    })
+}
+
+fn look(paths: &Paths, now: bool, mine: Number, time: u64, list: impl FnOnce() -> Result<String>) -> Result<Answer> {
+    let file = paths.updates_file();
+    let read = || -> Known {
+        let text = std::fs::read(&file).unwrap_or_default();
+        serde_json::from_slice(&text).unwrap_or_default()
+    };
+    let wanted = paths.settings()?.check_updates;
+    let mut known = read();
+    let old = known.checked_ms > time || time - known.checked_ms >= DAY_MS;
+    if now || (wanted && old) {
+        match list().and_then(|l| newest(&l, mine)) {
+            Ok(n) => {
+                let _l = paths.lock()?;
+                known = Known { checked_ms: time, newest: n, ..read() };
+                write_json(&file, &known)?;
+            }
+            Err(e) if now => return Err(e),
+            // Without internet, for example. The window asks again in an hour.
+            Err(_) => {}
+        }
+    }
+    // It may have been installed since.
+    let update = known.newest.filter(|u| (wanted || now) && number(&u.tag).is_some_and(|n| n > mine));
+    let hidden = update.as_ref().is_some_and(|u| known.hidden.as_ref() == Some(&u.tag));
+    Ok(Answer { update, hidden })
+}
+
+/// Does not mention this version again by itself.
+pub fn hide(paths: &Paths, tag: &str) -> Result<()> {
+    number(tag).ok_or_else(|| Error::invalid("That is not a version."))?;
+    let _l = paths.lock()?;
+    let file = paths.updates_file();
+    let mut known: Known = serde_json::from_slice(&std::fs::read(&file).unwrap_or_default()).unwrap_or_default();
+    known.hidden = Some(tag.to_owned());
+    write_json(&file, &known)
+}
+
+/// Shows the version's page in the browser.
+pub fn open(tag: &str) -> Result<()> {
+    let u = update(tag, "").ok_or_else(|| Error::invalid("That is not a version."))?;
+    if !cfg!(target_os = "macos") {
+        return Err(Error::unsupported(format!("Open {} in a browser.", u.url)));
+    }
+    let ok = std::process::Command::new("/usr/bin/open").arg(&u.url).status().is_ok_and(|s| s.success());
+    if ok { Ok(()) } else { Err(Error::new("open", format!("The browser did not open. The address is {}", u.url))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const TEST_30: Number = (0, 1, 0, 30);
+    const DONE: Number = (0, 1, 0, FINISHED);
+
+    fn release(tag: &str) -> Value {
+        json!({
+            "tag_name": tag, "draft": false, "prerelease": tag.contains('-'), "body": "- **New:** things\r\n",
+            "html_url": "https://example.org/elsewhere", "assets": [{"name": PACKAGE, "state": "uploaded"}],
+        })
+    }
+    fn tag(list: &[Value], mine: Number) -> Option<String> {
+        newest(&json!(list).to_string(), mine).unwrap().map(|u| u.tag)
+    }
+
+    #[test]
+    fn versions_are_read_strictly() {
+        assert_eq!(number("v0.1.0-test.30"), Some(TEST_30));
+        assert_eq!(number("v0.1.0"), Some(DONE));
+        assert!(number("v0.1.0-test.9") < number("v0.1.0-test.30") && Some(TEST_30) < number("v0.1.0"));
+        assert!(number("v0.1.0") < number("v0.1.1-test.1") && number("v0.9.0") < number("v0.10.0"));
+        for bad in ["", "v", "0.1.0", "v1.2", "v1.2.3.4", "v1.2.x", "v01.2.3", "v1.2.3-beta", "v1.2.3-test.", "v1.2.3/../x", "v+1.2.3"] {
+            assert_eq!(number(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_newest_version_that_fits_is_offered() {
+        let all = ["v0.1.0-test.31", "v0.1.0-test.32", "v0.1.0-test.4", "latest"].map(release);
+        assert_eq!(tag(&all, TEST_30).unwrap(), "v0.1.0-test.32");
+        // Whoever has a finished version hears nothing of tests.
+        assert_eq!(tag(&all, (0, 0, 9, FINISHED)), None);
+        let done = [release("v0.1.0"), release("v0.1.0-test.40")];
+        assert_eq!(tag(&done, TEST_30).unwrap(), "v0.1.0");
+        assert_eq!(tag(&done, DONE), None);
+        for (key, value) in [("draft", json!(true)), ("assets", json!([])), ("assets", json!([{"name": PACKAGE, "state": "new"}]))] {
+            let mut r = release("v0.2.0");
+            r[key] = value;
+            assert_eq!(tag(&[r], TEST_30), None, "{key}");
+        }
+        assert!(newest("<html>", DONE).is_err());
+        let u = newest(&json!([release("v0.1.0-test.31")]).to_string(), TEST_30).unwrap().unwrap();
+        assert_eq!((u.version.as_str(), u.notes.as_str()), ("0.1.0, test 31", "- **New:** things"));
+        assert_eq!(u.url, "https://github.com/not-ilyaas/Boxolotl/releases/tag/v0.1.0-test.31");
+    }
+
+    #[test]
+    fn it_asks_once_a_day_and_only_when_allowed() {
+        let root = std::env::temp_dir().join(format!("boxolotl-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = Paths::at(root.clone());
+        paths.ensure().unwrap();
+        let asked = std::cell::Cell::new(0);
+        let list = || {
+            asked.set(asked.get() + 1);
+            Ok(json!([release("v0.1.0-test.31")]).to_string())
+        };
+        let offline = || Err(Error::new("download", "no internet"));
+        let at = |time: u64| look(&paths, false, TEST_30, time, list).unwrap();
+
+        // Without internet it says nothing, and tries again the next time.
+        assert!(look(&paths, false, TEST_30, 5 * DAY_MS, offline).unwrap().update.is_none());
+        assert_eq!(look(&paths, true, TEST_30, 5 * DAY_MS, offline).unwrap_err().message, "no internet");
+        assert_eq!(at(5 * DAY_MS).update.unwrap().tag, "v0.1.0-test.31");
+        assert!(at(6 * DAY_MS - 1).update.is_some() && asked.get() == 1);
+        assert!(at(6 * DAY_MS).update.is_some() && asked.get() == 2);
+        // Somebody set the clock back.
+        assert!(at(DAY_MS).update.is_some() && asked.get() == 3);
+
+        hide(&paths, "v0.1.0-test.31").unwrap();
+        assert!(at(3 * DAY_MS).hidden && asked.get() == 4);
+        assert!(hide(&paths, "../x").is_err());
+        // After the installation there is nothing to say.
+        assert!(look(&paths, false, (0, 1, 0, 31), 3 * DAY_MS, list).unwrap().update.is_none());
+
+        let mut s = paths.settings().unwrap();
+        s.check_updates = false;
+        write_json(&paths.settings_file(), &s).unwrap();
+        assert!(at(9 * DAY_MS).update.is_none() && asked.get() == 4);
+        assert!(look(&paths, true, TEST_30, 9 * DAY_MS, list).unwrap().update.is_some() && asked.get() == 5);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

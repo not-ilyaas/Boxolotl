@@ -1,0 +1,33 @@
+[package]
+name = "boxolotl-vm"
+description = "Runs one virtual machine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+boxolotl-core.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+signal-hook = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+boxolotl-clipboard = { path = "../boxolotl-clipboard" }
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFCGTypes", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGDataProvider", "CGEvent", "CGEventSource", "CGEventTypes", "CGImage", "CGRemoteOperation"] }
+objc2-foundation = "0.3.2"
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation"] }
+objc2-virtualization = "0.3.2"
+
+[dev-dependencies]
+boxolotl-clipboard = { path = "../boxolotl-clipboard" }

@@ -1,0 +1,71 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: node scripts/licences.mjs --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: ./scripts/bundle.sh
+      - name: Check the bundle
+        run: |
+          app=dist/Boxolotl.app/Contents/MacOS
+          "$app/boxolotl" --help
+          "$app/boxolotl" host --json
+          # A simulated machine, because these Macs cannot run real ones.
+          export BOXOLOTL_PREVIEW=1 BOXOLOTL_HOME=/tmp/bx
+          ln -s "$PWD/$app/boxolotl" /tmp/boxolotl
+          /tmp/boxolotl new Test --guest linux --disk 64
+          /tmp/boxolotl start test
+          /tmp/boxolotl checkpoint test First --kind standard
+          /tmp/boxolotl save test
+          /tmp/boxolotl list | tee /dev/stderr | grep -q saved
+          /tmp/boxolotl start test
+          /tmp/boxolotl off test
+          /tmp/boxolotl apply test First --yes
+          /tmp/boxolotl export test /tmp/export
+          unset BOXOLOTL_PREVIEW BOXOLOTL_HOME
+          codesign -d --entitlements - "$app/boxolotl-vm" 2>&1 | grep -q com.apple.security.virtualization
+          # The window must still be open after a few seconds.
+          "$app/boxolotl-app" & pid=$!
+          sleep 8
+          kill $pid
+      # Keeps the files executable, which artifacts alone do not.
+      - run: ditto -c -k --keepParent dist/Boxolotl.app dist/Boxolotl.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Boxolotl
+          path: dist/Boxolotl.app.zip
+          if-no-files-found: error
+
+  windows:
+    name: Disk formats and simulator (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
