@@ -9,6 +9,8 @@ A virtual machine manager for the Mac that works the way Hyper-V Manager does, w
 in Rust. Run Linux, macOS and Windows machines, take checkpoints, connect them with
 switches, keep replicas on another Mac, and bring your machines over from Hyper-V.
 
+**[boxolotl.thermozen.xyz](https://boxolotl.thermozen.xyz)** has pictures and the download.
+
 > **Early.** Linux, Windows 11 and macOS machines work, but so far Boxolotl has only been
 > tried on one MacBook Air. Keep a copy of everything that matters to you outside your
 > machines. What is tested and what is not is in
