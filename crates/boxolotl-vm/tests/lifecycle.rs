@@ -18,7 +18,11 @@ impl Home {
         static ONCE: Once = Once::new();
         // SAFETY: runs once, before any test in this process starts a thread
         // that reads the environment.
-        ONCE.call_once(|| unsafe { std::env::set_var("BOXOLOTL_PREVIEW", "1") });
+        ONCE.call_once(|| unsafe {
+            std::env::set_var("BOXOLOTL_PREVIEW", "1");
+            // A Mac has its Trash there, and what tests delete does not belong in it.
+            std::env::set_var("HOME", std::env::temp_dir().join(format!("bx{}home", std::process::id())));
+        });
         // Unix sockets need a short path.
         let root = std::env::temp_dir().join(format!("bx{}{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -264,7 +268,8 @@ fn templates_make_new_machines() {
     h.job(&save(json!({"replace": true})).unwrap());
     let all = templates();
     assert!(all.len() == 1 && all[0]["id"] != t["id"] && !folder.exists());
-    assert!(h.root.join("Trash/Small.boxvm/machine.json").is_file());
+    let trash = if cfg!(target_os = "macos") { std::env::home_dir().unwrap().join(".Trash") } else { h.root.join("Trash") };
+    assert!(trash.join("Small.boxvm/machine.json").is_file());
     let last = h.job(&h.ask("template.use", json!({"template": all[0]["id"], "name": "Three"})))["id"].clone();
     assert_eq!(read(&h.disk(&last)), "base 2");
     h.job(&save(json!({"name": "Other"})).unwrap());
@@ -370,7 +375,8 @@ fn settings_and_switches_respect_running_machines() {
     c["memory"]["weight"] = json!(80);
     h.ask("vm.update", c.clone());
     assert_eq!(h.get(&id)["summary"]["name"], "Renamed");
-    c["memory"]["startup_mib"] = json!(2048);
+    // Not a fixed size: it could be the one that suits this computer.
+    c["memory"]["startup_mib"] = json!(c["memory"]["startup_mib"].as_u64().unwrap() + 1024);
     assert_eq!(h.fails("vm.update", c).code, "wrong_state");
     assert_eq!(h.fails("switch.delete", json!({"id": s})).code, "wrong_state");
     assert_eq!(h.fails("vm.delete", json!({"id": id})).code, "wrong_state");
