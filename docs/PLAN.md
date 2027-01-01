@@ -527,9 +527,13 @@ a row.
 - [x] The same machine with its serial port (2027-01-01, test 4). In test 3, QEMU refused to start: the socket
       was in the machine's folder, and macOS takes no path beyond 103 bytes. It is in the folder for sockets
       now
-- [ ] A Debian exported from Hyper-V is imported and starts on a Mac. In tests 3 and 4 the firmware hung, like
-      that of every new machine for Intel with UEFI and QEMU 11.2: this version comes without a template for
-      the firmware's variables, and an empty file is not enough. Boxolotl writes its headers now
+- [x] A Debian exported from Hyper-V is imported and starts on a Mac, in about 20 seconds (2027-01-01, test 5).
+      In tests 3 and 4 the firmware hung, like that of every new machine for Intel with UEFI and QEMU 11.2:
+      this version comes without a template for the firmware's variables, and an empty file is not enough.
+      Boxolotl writes its headers now
+- [ ] A QEMU machine whose adapter has no switch does not complain. In test 5, Debian's driver waited for
+      packets that QEMU kept ("transmit queue 0 timed out"). The adapter's link is down now, like without a
+      cable
 - [ ] Secure Boot for Intel really checks what starts. QEMU's firmware comes without keys, so it lets
       everything start. Boxolotl would have to put Microsoft's certificates into its variables
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused

@@ -192,6 +192,13 @@ pub enum Net {
     Switch(i32),
 }
 
+/// The adapters without a switch, by the names that QEMU's `set_link` takes.
+/// Until their link is down, QEMU keeps what they send for an other end that
+/// never comes, and the guest's driver waits for it.
+pub fn unplugged(c: &VmConfig) -> impl Iterator<Item = String> + '_ {
+    c.nics.iter().enumerate().filter(|(_, n)| n.switch.is_none()).map(|(i, _)| format!("net{i}"))
+}
+
 /// Hyper-V counts every started 8 KB as one operation, and so do we.
 const COUNTED_BYTES: u32 = 8192;
 
@@ -394,7 +401,8 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
 
     for (i, n) in c.nics.iter().enumerate() {
         let back = match r.nets.get(i).unwrap_or(&Net::Unplugged) {
-            // The guest keeps its adapter, but nothing is at the other end.
+            // The guest keeps its adapter, but nothing is at the other end. The
+            // worker also pulls its cable, see [`unplugged`].
             Net::Unplugged => format!("hubport,hubid={}", 100 + i),
             Net::Nat => "user".to_owned(),
             Net::Switch(fd) => format!("dgram,local.type=fd,local.str={fd}"),

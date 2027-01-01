@@ -439,6 +439,16 @@ impl Qemu {
             .collect()
     }
 
+    /// Adapters without a switch have no cable.
+    fn pull_cables(&self) {
+        for name in qemu::unplugged(&self.config) {
+            if let Err(e) = self.command("set_link", json!({"name": name, "up": false})) {
+                // The machine is fine, only its driver may complain.
+                eprintln!("The cable of {name} is still plugged in: {e}");
+            }
+        }
+    }
+
     /// Collects QEMU's end and tells the supervisor about it.
     fn watch(&self, mut child: Child, log: PathBuf) {
         self.ended.store(false, Ordering::Release);
@@ -489,9 +499,13 @@ impl Engine for Qemu {
                 if s.is_empty() || s == "inmigrate" {
                     return Err(Error::new("qemu", "The saved state could not be restored."));
                 }
+                // QEMU takes the state of the cables from the saved memory.
+                self.pull_cables();
                 if s != "running" {
                     self.command("cont", Value::Null)?;
                 }
+            } else {
+                self.pull_cables();
             }
             Ok(())
         });
@@ -841,7 +855,8 @@ mod tests {
                     drive = Some(c);
                     json!({})
                 }
-                "blockdev-del" | "device_add" | "device_del" => {
+                "query-status" => json!({"status": "running"}),
+                "blockdev-del" | "device_add" | "device_del" | "set_link" => {
                     writeln!(notes, ": {}", v["arguments"]).unwrap();
                     if name == "blockdev-del" {
                         drive = None;
@@ -1257,7 +1272,7 @@ mod tests {
                     setup_disc: c.security.skip_windows_check.then_some(disc.as_path()),
                     vnc_display: (10..1000).find(|n| TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok()).unwrap(),
                     accelerated: false,
-                    nets: &[Net::Nat],
+                    nets: &[if kind == "Linux on Intel" { Net::Unplugged } else { Net::Nat }],
                 },
             )
             .unwrap();
@@ -1280,6 +1295,9 @@ mod tests {
             };
             let mut m = Qmp::new(link.try_clone().unwrap(), link).unwrap();
             assert_eq!(m.execute("query-status", Value::Null).unwrap()["status"], "prelaunch", "{kind}");
+            for name in qemu::unplugged(&c) {
+                m.execute("set_link", json!({"name": name, "up": false})).unwrap();
+            }
             if matches!(c.serial, Some(SerialPort::Socket { .. })) {
                 UnixStream::connect(&serial).unwrap();
             }
@@ -1375,6 +1393,37 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn an_adapter_without_a_switch_has_no_cable() {
+        let place = Place::new("cable");
+        let q = place.engine(|c| {
+            c.nics = [(Some(boxolotl_core::model::DEFAULT_SWITCH), 1), (None, 2)]
+                .map(|(switch, n)| Nic {
+                    id: uuid::Uuid::new_v4(),
+                    name: "n".into(),
+                    switch,
+                    mac: format!("52:54:00:00:00:0{n}"),
+                    legacy: false,
+                    policy: PortPolicy::default(),
+                    forwards: Vec::new(),
+                })
+                .into();
+        });
+        let saved = place.0.join("saved");
+        std::fs::write(&saved, "memory").unwrap();
+        for saved in [None, Some(saved.as_path())] {
+            q.start(saved).unwrap();
+            let notes = place.notes();
+            let pulled: Vec<_> = notes.lines().skip_while(|l| *l != "> set_link").take(2).collect();
+            assert_eq!(pulled, ["> set_link", r#": {"name":"net1","up":false}"#], "{notes}");
+            assert_eq!(place.count("set_link"), 1, "{notes}");
+            // Not before the saved memory is there.
+            let asked = notes.lines().position(|l| l == "> query-status");
+            assert_eq!(asked.is_some_and(|i| i < notes.lines().position(|l| l == "> set_link").unwrap()), saved.is_some(), "{notes}");
+            q.turn_off().unwrap();
+        }
     }
 
     #[test]
