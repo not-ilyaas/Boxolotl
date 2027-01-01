@@ -29,6 +29,10 @@ silicon. Please write in your pull request what you tried, and on which macOS.
 If you add or update a crate, run `node scripts/licences.mjs`. It collects the
 licences of everything that is built into the programs.
 
+`node scripts/site.mjs <folder>` puts the website together. Its demo is the window from
+`app/ui` with made-up answers from `site/demo/demo.js`. When the window asks for something
+new, the demo needs an answer for it too.
+
 [The development plan](docs/PLAN.md) explains how the parts fit together.
 
 ## Licence

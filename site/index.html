@@ -13,12 +13,13 @@
 <meta property="og:image" content="https://boxolotl.thermozen.xyz/img/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="img/symbol.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/touch.png">
 <link rel="stylesheet" href="style.css">
 <script src="copy.js" defer></script>
+<script src="try.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the text</a>
@@ -31,6 +32,7 @@
     </picture>
   </a>
   <nav aria-label="Main">
+    <a href="demo/" data-try>Try it</a>
     <a href="#features">Features</a>
     <a href="#install">Install</a>
     <a href="#questions">Questions</a>
@@ -45,7 +47,7 @@
     <p>Run Linux, Windows 11 and macOS side by side. Go back to a checkpoint when something breaks, and connect your machines with virtual switches.</p>
     <p class="buttons">
       <a class="button primary" data-file href="https://github.com/not-ilyaas/Boxolotl/releases">Download</a>
-      <a class="button" href="https://github.com/not-ilyaas/Boxolotl">Source code</a>
+      <a class="button" href="demo/" data-try>Try it in your browser</a>
     </p>
     <p class="small">Free and open source. Needs Apple silicon and macOS 14 or newer.<br>This is <span data-version>an early test version</span>: <a href="#early">what that means</a>.</p>
   </div>
@@ -71,7 +73,8 @@
       <source srcset="img/main-dark.webp" media="(prefers-color-scheme: dark)">
       <img src="img/main-light.webp" width="2360" height="1520" alt="Boxolotl's window. On the left a list of four machines: Fedora desktop, macOS, Web server and Windows 11, three of them running. On the right the web server with its screen, buttons to pause, save and shut down, and graphs of processor and memory.">
     </picture>
-    <figcaption>Boxolotl's window, with sample machines</figcaption>
+    <a class="button primary start" href="demo/" data-try>Try it here</a>
+    <figcaption>A demo of Boxolotl's window. The machines in it are made up, and nothing leaves your browser.</figcaption>
   </figure>
 </section>
 
@@ -126,7 +129,7 @@
       <tr><th scope="row">Enhanced session</th><td>A shared clipboard with Linux desktops, Windows and macOS, sound, and a screen that follows its window</td></tr>
       <tr><th scope="row">Quick Create</th><td>Ready-made Ubuntu and Fedora, with your own user. Or make a template from one of your machines</td></tr>
       <tr><th scope="row">Automatic stop action</th><td>Restart your Mac: Linux machines are saved first and go on afterwards</td></tr>
-      <tr><th scope="row">Pass-through disks</th><td>USB sticks and drives for a running machine</td></tr>
+      <tr><th scope="row">Pass-through disks</th><td>USB sticks and drives for a running Linux machine. Windows is being fixed</td></tr>
       <tr class="part"><th colspan="2" scope="rowgroup">Written, not tried on a Mac yet</th></tr>
       <tr><th scope="row">Import</th><td>Machines exported from Hyper-V, with their settings and disks</td></tr>
       <tr><th scope="row">Replica and moving</th><td>To another Mac, over SSH</td></tr>
@@ -153,6 +156,8 @@
 
 <section id="questions">
   <h2>Questions</h2>
+  <details id="demo"><summary>What is real in the demo on this page?</summary>
+    <p>The window is the app's own, the same files. The Mac and its machines behind it are made up, so nothing is installed, downloaded or saved. Load the page again and it starts from the beginning.</p></details>
   <details id="early"><summary>Is it finished?</summary>
     <p>No. Linux, Windows 11 and macOS run, but so far Boxolotl has only been tried on one MacBook Air. Keep a copy of everything that matters to you outside your machines. When a new version is out, the app tells you.</p></details>
   <details><summary>Does it work on a Mac with an Intel processor?</summary>

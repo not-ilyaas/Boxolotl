@@ -9,7 +9,9 @@ A virtual machine manager for the Mac that works the way Hyper-V Manager does, w
 in Rust. Run Linux, macOS and Windows machines, take checkpoints, connect them with
 switches, keep replicas on another Mac, and bring your machines over from Hyper-V.
 
-**[boxolotl.thermozen.xyz](https://boxolotl.thermozen.xyz)** has pictures and the download.
+**[boxolotl.thermozen.xyz](https://boxolotl.thermozen.xyz)** has the download, and
+**[a demo](https://boxolotl.thermozen.xyz/demo/)** of the window with made-up machines that runs in
+your browser.
 
 > **Early.** Linux, Windows 11 and macOS machines work, but so far Boxolotl has only been
 > tried on one MacBook Air. Keep a copy of everything that matters to you outside your
@@ -159,8 +161,9 @@ why. "Remove Clipboard" on the same disc removes the helper again.
 
 ### Use a USB drive in a machine
 
-> This is new. It works with Linux and Windows, but was only tried on one Mac with one stick.
-> Start with a stick that has nothing important on it.
+> This is new, and was only tried on one Mac with one stick. It works with Linux. With Windows
+> it fails in test version 30 and older ("Broken pipe"), and the machine then only turns off with
+> "Turn off". Start with a stick that has nothing important on it.
 
 Plug the stick or drive into your Mac, start the machine, and choose "Connect a USB drive"
 in its menu. The machine gets the whole drive, as if it were plugged into it:

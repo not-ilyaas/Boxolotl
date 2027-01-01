@@ -1,4 +1,5 @@
-// Puts the website together: copies site/ and fills in the newest version.
+// Puts the website together: copies site/, adds the app's window for the demo, and
+// fills in the newest version.
 //   node scripts/site.mjs <folder>
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ if (!newest) throw new Error('There is no version to download.');
 const [x, y, z, test] = number(newest.tag_name);
 
 cpSync('site', out, { recursive: true });
+for (const part of ['js', 'img', 'style.css']) cpSync(join('app/ui', part), join(out, 'demo', part), { recursive: true });
 const page = join(out, 'index.html');
 let links = 0;
 let names = 0;
@@ -31,4 +33,10 @@ const html = readFileSync(page, 'utf8')
   .replace(/<span data-version>[^<]*<\/span>/g, () => { names++; return test === Infinity ? `version ${x}.${y}.${z}` : `test version ${test} of ${x}.${y}.${z}`; });
 if (!links || !names) throw new Error('The page has no place for the version.');
 writeFileSync(page, html);
+
+const demo = join(out, 'demo', 'index.html');
+const old = readFileSync(demo, 'utf8');
+const filled = old.replace('data-version="0.1.0" data-test="" data-built=""', `data-version="${x}.${y}.${z}" data-test="${test === Infinity ? '' : test}" data-built="${newest.published_at}"`);
+if (filled === old) throw new Error('The demo has no place for the version.');
+writeFileSync(demo, filled);
 console.log(`${newest.tag_name}, ${links} links`);

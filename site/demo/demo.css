@@ -1,0 +1,69 @@
+/* What the demo adds to the app's own style.css. */
+body { display: flex; flex-direction: column; height: 100dvh; }
+#root { flex: 1; height: auto; min-height: 0; position: relative; }
+.demo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; padding: 8px 20px; background: var(--fill); color: var(--fill-ink); }
+.demo p { max-width: none; }
+.demo a { color: inherit; font-weight: 600; text-underline-offset: 3px; }
+.demo :focus-visible { outline-color: var(--fill-ink); }
+/* On the website's first page, the text below the window says the same. */
+.inside .demo { display: none; }
+
+/* The buttons that macOS puts on a window. They only belong to the picture. */
+.app::before { content: ''; position: absolute; z-index: 1; left: 13px; top: 13px; width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: 20px 0 #febc2e, 40px 0 #28c840; }
+
+.pick .choices button { display: grid; justify-items: start; gap: 0; padding-block: 6px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+
+/* A machine's own window */
+.guest { width: min(860px, calc(100vw - 32px)); overflow: hidden; }
+.guest[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: min(560px, calc(100dvh - 32px)); }
+.guest header { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 48px; border-bottom: 1px solid var(--line); }
+.guest header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest .quit { position: absolute; left: 6px; top: 5px; width: 30px; padding: 0; border: 0; background: none !important; }
+.guest .quit::before { content: ''; width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; }
+.guest .quit:hover::before { background: #d93d36; }
+.guest footer { justify-content: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; text-align: center; }
+.term { overflow: auto; padding: 14px 16px; background: #0c0c0c; color: #d0d0d0; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; cursor: text; }
+.term pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; -webkit-user-select: text; user-select: text; }
+.term form { display: flex; }
+.term form span { flex: none; white-space: pre; }
+.term input { flex: 1; min-width: 60px; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; outline: 0; background: none !important; color: inherit; }
+.desk { display: grid; place-items: center; padding: 24px; background: #3a3f47; overflow: auto; }
+.desk > div { display: grid; gap: 10px; max-width: 420px; padding: 24px 26px; border-radius: 12px; background: #f4f4f4; color: #1a1a1a; text-align: center; }
+.desk h2 { font-size: 20px; }
+
+/* The website shows the window a little narrower than the app opens it. */
+@media (min-width: 1060px) {
+  .split { grid-template-columns: minmax(330px, 34%) minmax(0, 1fr); }
+}
+/* On a phone, which the app itself never runs on, the pages are at the bottom. */
+@media (max-width: 620px) {
+  .demo { padding: 7px 14px; }
+  .demo span { display: none; }
+  .app { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .app::before { display: none; }
+  aside { order: 2; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); overflow: visible; }
+  aside .gap { display: none; }
+  aside nav { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  aside nav button { display: grid; justify-items: center; gap: 2px; min-height: 46px; padding: 4px 0; font-size: 10px; }
+  aside nav .icon { width: 20px; height: 20px; }
+  input:not([type=checkbox], [type=range]), select, textarea, .term { font-size: 16px; }
+  button, input:not([type=checkbox], [type=range]), select { min-height: 38px; }
+  button.square { width: 38px; }
+  .menu button { min-height: 38px; }
+  .find .icon { top: 11px; }
+  .split { display: block; overflow: auto; }
+  .list { border-bottom: 1px solid var(--line); }
+  .list ul, .detail { overflow: visible; }
+  .detail { padding: 16px 14px; }
+  .ask, .create { grid-template-columns: minmax(0, 1fr); padding: 18px 16px; }
+  .kinds:not(.theme) { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  .create footer { flex-wrap: wrap; }
+  .edit .page, .edit fieldset { padding-inline: 14px; }
+  .edit fieldset, .forwards { grid-template-columns: minmax(0, 1fr); }
+  .forwards { overflow-x: auto; }
+  .plain { padding: 18px 14px; }
+  .hero { flex-wrap: wrap; }
+  .toasts { inset: auto 12px 72px auto; }
+  .toast { max-width: calc(100vw - 24px); }
+  td.end { white-space: normal; }
+}
