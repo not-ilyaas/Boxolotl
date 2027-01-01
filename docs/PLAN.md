@@ -322,9 +322,9 @@ would destroy the machine's disks. Until then nobody sees it, which should get b
    one. The new window removes the file `starting` when its interface works. If that does not
    happen and no window is there after 20 seconds, the two change back.
 
-Not clear from Apple's documentation: whether App Management in Privacy & Security lets an
-app without a Team ID replace itself. If macOS refuses, the old version stays, and the
-message says what to do.
+Apple's documentation does not say whether App Management in Privacy & Security lets an app
+without a Team ID replace itself. On macOS 27.2.1 it does (2027-01-01, test 1 to test 2). If
+macOS refuses, the old version stays, and the message says what to do.
 
 ## How replicas and moves work
 
@@ -516,7 +516,12 @@ a row.
 - [ ] The same with a ready-made Fedora
 - [x] An exported machine is imported as a copy, and the copy starts (2027-01-01, test 32)
 - [x] A second copy gets a number behind its name (2027-01-01, 0.1.0)
-- [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts
+- [x] Real exports from Hyper-V are read like Hyper-V describes them (2027-01-01, Windows 11 build 26300): a
+      generation 1 machine with a checkpoint, off and running, generation 2 with a TPM and with every rule of
+      an adapter, and a Debian, off and saved. The file systems have no errors, checkpoints included
+- [x] Hyper-V accepts the VHD and VHDX that Boxolotl writes, and Debian starts in Hyper-V from a VHDX that
+      Boxolotl made of Debian's QCOW2 image (2027-01-01)
+- [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts on a Mac
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
       to start with a floppy
 - [x] macOS 26: machines on an external switch get an address from the router (2026-12-31, test 23). In
@@ -551,8 +556,8 @@ a row.
 - [x] The code is under the Apache License 2.0, and the app holds the licences of its parts
 - [x] "Check for a new version" finds a newer one, and its button opens the page (2027-01-01: test 32 found 0.1.0)
 - [ ] The notice also comes by itself
-- [ ] Updates that install themselves (written, 0.2.0): one click leads from one test version to the next,
-      macOS lets Boxolotl replace itself, and the machines start afterwards
+- [x] Updates that install themselves (2027-01-01, 0.2.0 test 1 to test 2): macOS lets Boxolotl replace itself
+- [x] After such an update the machines start, and Restart refuses while one is on (2027-01-01, Linux and Windows)
 - Measured goals: window ready in under 1 second, a start request reaches the engine in under 300 ms, a checkpoint pauses a disk-only machine for under 200 ms, idle app under 1% processor
 
 ### 4. Closer to Hyper-V

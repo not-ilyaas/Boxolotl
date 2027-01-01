@@ -6,7 +6,7 @@ const XML: &str = r#"<?xml version="1.0" encoding="UTF-16" standalone="yes"?>
   <_55225880-49c0-4438-9ce2-5a01402fd8cb_>
     <Connection>
       <AltSwitchName type="string">Office &amp; Lab</AltSwitchName>
-      <Feature_952C5004-4465-451C-8CB8-FA9AB382B773><Flags type="integer">0</Flags></Feature_952C5004-4465-451C-8CB8-FA9AB382B773>
+      <Feature_952C5004-4465-451C-8CB8-FA9AB382B773><Flags type="integer">0</Flags><Setting_97317231-FAEF-4278-9B11-EDA2C21A766A><Data type="bytes">AQAAAAoAAAAAAAAA</Data></Setting_97317231-FAEF-4278-9B11-EDA2C21A766A></Feature_952C5004-4465-451C-8CB8-FA9AB382B773>
     </Connection>
     <FriendlyName type="string">Network Adapter</FriendlyName>
     <IsConnected type="bool">True</IsConnected>
@@ -89,7 +89,8 @@ fn check_old_machine(f: &Found, folder: &Path) {
     assert_eq!(f.disks, [(0, folder.join("Virtual Hard Disks/system.vhdx"))]);
     assert_eq!((c.nics.len(), c.nics[0].mac.as_str(), c.nics[0].legacy), (1, "00:15:5d:01:07:dc", true));
     assert_eq!(f.switches, [Some("Office & Lab".to_owned())]);
-    for word in ["E:\\gone.vhdx", "VLAN", "serial.sock"] {
+    assert_eq!(c.nics[0].policy, PortPolicy { vlan: Some(10), ..Default::default() });
+    for word in ["E:\\gone.vhdx", "serial.sock"] {
         assert!(f.issues.iter().any(|i| i.contains(word)), "{word} is missing in {:?}", f.issues);
     }
     c.validate().unwrap();
@@ -124,7 +125,8 @@ fn write_vmcx(root: &Value) -> Vec<u8> {
                 let t: Vec<u8> = t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
                 (6, [(t.len() as u32).to_le_bytes().to_vec(), t].concat())
             }
-            Value::Other => (7, vec![0; 4]),
+            Value::Bytes(b) => (7, [&(b.len() as u32).to_le_bytes(), &b[..]].concat()),
+            Value::Other => (5, vec![0; 8]),
         };
         while o.tables.len() <= table {
             let index = o.tables.len() as u16 + 1;
@@ -211,7 +213,6 @@ fn reads_the_same_machine_from_the_binary_store() {
     let root = read_xml(XML).unwrap();
     let data = write_vmcx(&root);
     let (again, dirty) = read_vmcx(&data).unwrap();
-    // Bytes are not kept, everything else has to survive.
     assert_eq!(again, root);
     assert!(!dirty);
     let file = t.0.join("Virtual Machines/7E1E2B8A.vmcx");
@@ -233,7 +234,7 @@ fn reads_a_generation_2_machine() {
     let xml = XML
         .replace("<subtype type=\"integer\">0", "<subtype type=\"integer\">1")
         .replace("Windows XP &#252;ber", "web-ubuntu")
-        .replace("<manifest>", "<manifest><vdev002><name type=\"string\">Microsoft Virtual TPM Device</name></vdev002>")
+        .replace("<settings>", "<security><settings><tpm_enabled type=\"bool\">True</tpm_enabled></settings></security><settings>")
         .replace(
             "<global_settings>",
             "<_ac6b8dc1-3257-4a70-b1b2-a9c9215659ad_><secure_boot_enabled type=\"bool\">True</secure_boot_enabled>\
@@ -252,4 +253,102 @@ fn reads_a_generation_2_machine() {
     let c = inspect(&file, hints).unwrap().config;
     assert_eq!((c.arch, c.drives[0].bus, c.security.secure_boot), (GuestArch::Arm64, Bus::Nvme, false));
     c.validate().unwrap();
+}
+
+/// What exports of Windows 11 (build 26300) had that older ones did not, or
+/// that we had expected to be somewhere else. Two machines in one.
+#[test]
+fn reads_what_todays_exports_contain() {
+    let adapter = |id: &str, name: &str, mac: &str, rules: &str| {
+        format!(
+            "<_{id}_><Connection><AltSwitchName type=\"string\">Lab</AltSwitchName>{rules}</Connection>\
+             <FriendlyName type=\"string\">{name}</FriendlyName><IsConnected type=\"bool\">{}</IsConnected>\
+             <MacAddress type=\"string\">{mac}</MacAddress></_{id}_>",
+            name != "Third"
+        )
+    };
+    let rule = |id: &str, data: &[u8]| {
+        let data = crate::agent::base64(data);
+        format!("<Feature_{id}><Setting_1><Data type=\"bytes\">{data}</Data></Setting_1></Feature_{id}>")
+    };
+    let (vlan, speed, guards) =
+        ("952C5004-4465-451C-8CB8-FA9AB382B773", "24AD3CE1-69BD-4978-B2AC-DAAD389D699C", "776E0BA7-94A1-41C8-8F28-951F524251B5");
+    let mut limit = [0; 40];
+    limit[16..20].copy_from_slice(&50_000_000u32.to_le_bytes());
+    let first = rule(vlan, &[1, 0, 0, 0, 10, 0, 0, 0]) + &rule(speed, &limit) + &rule(guards, &[1, 0, 1, 2]);
+    let second = rule(vlan, &[2, 0, 0, 0, 0, 0, 1, 0]);
+    let card = |n: u32, on: &str, mac: &[u8]| {
+        format!(
+            "<ethernet_card{n}><Connection><AltSwitchName type=\"string\">Lab</AltSwitchName></Connection>\
+             <friendly_name type=\"string\">Older {n}</friendly_name><is_attached type=\"bool\">{on}</is_attached>\
+             <mac_address type=\"bytes\">{}</mac_address></ethernet_card{n}>",
+            crate::agent::base64(mac)
+        )
+    };
+    let listed = |n: u32, id: &str| format!("<vdev{n:03}><instance type=\"string\">{id}</instance></vdev{n:03}>");
+    let xml = format!(
+        "<configuration>{}{}{}<_718032da-6efb-4ef4-8152-9a2fbda945bf_>{}{}</_718032da-6efb-4ef4-8152-9a2fbda945bf_>\
+         <_8f0d2762-0b00-4e04-af4f-19010527cb93_><controller0><drive0><pathname type=\"string\">E:\\work\\floppy.vfd</pathname>\
+         <type type=\"string\">VFD</type></drive0></controller0></_8f0d2762-0b00-4e04-af4f-19010527cb93_>\
+         <_ac6b8dc1-3257-4a70-b1b2-a9c9215659ad_><secure_boot_enabled type=\"bool\">True</secure_boot_enabled>\
+         </_ac6b8dc1-3257-4a70-b1b2-a9c9215659ad_>\
+         <global_settings><power><host_startup><action type=\"integer\">2</action><delay type=\"integer\">300000000</delay>\
+         </host_startup></power><snapshots><enable_automatic type=\"bool\">True</enable_automatic>\
+         <user_type type=\"integer\">5</user_type></snapshots></global_settings>\
+         <manifest>{}{}{}{}<vdev005><name type=\"string\">Microsoft Virtual TPM Device</name></vdev005></manifest>\
+         <properties><last_powered_off_time type=\"integer\">134433124652401678</last_powered_off_time>\
+         <last_powered_on_time type=\"integer\">134433124808146509</last_powered_on_time>\
+         <name type=\"string\">Debian</name><subtype type=\"integer\">1</subtype></properties>\
+         <settings><processors><nested_virtualization><enabled type=\"bool\">True</enabled></nested_virtualization></processors>\
+         </settings></configuration>",
+        adapter("71daa806-95c2-4f7b-8b2e-22c4f5a04824", "Third", "00-00-00-00-00-00", ""),
+        adapter("7a11d3d4-3cdc-4189-997c-c504f61c14c1", "First", "00-15-5D-0A-0B-0C", &first),
+        adapter("8b0f4116-2c7f-4bbd-8249-0a44fde63642", "Second", "00-15-5D-0A-0B-0D", &second),
+        card(0, "True", &[0, 0x15, 0x5d, 0x0a, 0x64, 0]),
+        card(1, "False", &[0; 6]),
+        listed(1, "7A11D3D4-3CDC-4189-997C-C504F61C14C1"),
+        listed(2, "8b0f4116-2c7f-4bbd-8249-0a44fde63642"),
+        listed(3, "71daa806-95c2-4f7b-8b2e-22c4f5a04824"),
+        listed(4, "718032da-6efb-4ef4-8152-9a2fbda945bf"),
+    );
+    let t = Folder::new("today");
+    let file = t.0.join("Virtual Machines/today.vmcx");
+    fs::write(&file, write_vmcx(&read_xml(&xml).unwrap())).unwrap();
+    let f = inspect(&file, Hints::default()).unwrap();
+    let c = &f.config;
+    assert!(!c.security.tpm && c.processor.nested);
+    assert_eq!(c.automation.start_delay_s, 30);
+    assert_eq!(c.checkpoints, CheckpointPolicy { enabled: true, kind: CheckpointKind::Standard, automatic: true });
+    let nics: Vec<_> = c.nics.iter().map(|n| (n.name.as_str(), n.legacy)).collect();
+    assert_eq!(nics, [("First", false), ("Second", false), ("Third", false), ("Older 0", true)]);
+    assert_eq!((c.nics[0].mac.as_str(), c.nics[3].mac.as_str()), ("00:15:5d:0a:0b:0c", "00:15:5d:0a:64:00"));
+    let rules = PortPolicy { vlan: Some(10), max_mbps: Some(50), allow_mac_spoofing: true, router_guard: true, mirroring: Mirroring::Source, ..Default::default() };
+    assert_eq!((&c.nics[0].policy, &c.nics[1].policy), (&rules, &PortPolicy::default()));
+    let lab = Some("Lab".to_owned());
+    assert_eq!(f.switches, [lab.clone(), lab.clone(), None, lab]);
+    for word in ["\"Second\" carried several VLANs", "floppy.vfd", "power failure"] {
+        assert!(f.issues.iter().any(|i| i.contains(word)), "{word} is missing in {:?}", f.issues);
+    }
+    c.validate().unwrap();
+}
+
+#[test]
+fn says_when_a_machine_was_saved() {
+    let t = Folder::new("saved");
+    let file = t.0.join("Virtual Machines/old.xml");
+    fs::write(&file, XML).unwrap();
+    let told = || inspect(&file, Hints::default()).unwrap().issues.iter().any(|i| i.contains("power failure"));
+    fs::write(file.with_extension("VMRS"), vec![0; 50_000]).unwrap();
+    assert!(!told());
+    fs::write(file.with_extension("VMRS"), vec![0; 2 << 20]).unwrap();
+    assert!(told());
+}
+
+#[test]
+fn names_disks_without_the_id_of_a_checkpoint() {
+    let name = |p: &str| disk_name(Path::new(p));
+    assert_eq!(name("a/start_2F8012B6-2187-4E1C-AB6C-26F4D8554CE2.avhdx"), "start");
+    assert_eq!(name("a/my_disk_2F8012B6-2187-4E1C-AB6C-26F4D8554CE2.AVHD"), "my_disk");
+    assert_eq!(name("a/start_2F8012B6-2187-4E1C-AB6C-26F4D8554CE2.vhdx"), "start_2F8012B6-2187-4E1C-AB6C-26F4D8554CE2");
+    assert_eq!(name("a/my_disk.avhdx"), "my_disk");
 }

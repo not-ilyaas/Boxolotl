@@ -5,6 +5,7 @@
 //! published by the dissect.hypervisor project; this is an independent reader
 //! of the same facts. Both kinds hold the same tree of names and values.
 
+use crate::agent::from_base64;
 use crate::model::*;
 use crate::{Error, Result, now_ms};
 use std::collections::HashMap;
@@ -18,6 +19,7 @@ enum Value {
     Int(i64),
     Bool(bool),
     Text(String),
+    Bytes(Vec<u8>),
     Other,
 }
 
@@ -44,6 +46,12 @@ impl Value {
         match self.get(path)? {
             Value::Bool(b) => Some(*b),
             Value::Int(n) => Some(*n != 0),
+            _ => None,
+        }
+    }
+    fn bytes(&self, path: &str) -> Option<&[u8]> {
+        match self.get(path)? {
+            Value::Bytes(b) => Some(b),
             _ => None,
         }
     }
@@ -198,6 +206,7 @@ fn read_value(f: &Bytes, table: &Bytes, kind: u8, outside: bool, at: u64) -> Res
             let wide: Vec<u16> = data(table)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             Value::Text(String::from_utf16_lossy(&wide).trim_end_matches('\0').to_owned())
         }
+        7 => Value::Bytes(data(table)?),
         8 => Value::Bool(table.num(at, 4)? != 0),
         9 => Value::Node(Vec::new()),
         _ => Value::Other,
@@ -260,6 +269,7 @@ fn read_xml(text: &str) -> Result<Value> {
             Some("integer") => t.trim().parse().map_or(Value::Other, Value::Int),
             Some("bool" | "boolean") => Value::Bool(t.trim().eq_ignore_ascii_case("true")),
             Some("string") => Value::Text(t),
+            Some("bytes") => from_base64(t.trim()).map_or(Value::Other, Value::Bytes),
             Some(_) => Value::Other,
         };
         (o.name, v)
@@ -358,6 +368,17 @@ fn locate(settings: &Path, windows_path: &str) -> Option<PathBuf> {
     near.or_else(|| Some(PathBuf::from(windows_path)).filter(|p| cfg!(windows) && p.is_file()))
 }
 
+/// The name of a disk without its ending. After a checkpoint, Hyper-V goes on
+/// in a file with a long id behind the name.
+pub fn disk_name(path: &Path) -> String {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let id = matches!(extension(path).as_str(), "avhd" | "avhdx").then(|| stem.rsplit_once('_')).flatten();
+    match id {
+        Some((name, id)) if !name.is_empty() && Uuid::parse_str(id).is_ok() => name.to_owned(),
+        _ => stem.into_owned(),
+    }
+}
+
 fn read(path: &Path) -> Result<(Value, bool)> {
     let size = fs::metadata(path)?.len();
     if size > 256 << 20 {
@@ -428,7 +449,8 @@ pub fn inspect(path: &Path, hints: Hints) -> Result<Found> {
     let firmware = device("ac6b8dc1-3257-4a70-b1b2-a9c9215659ad");
     let mut security = Security {
         secure_boot: !bios && firmware.and_then(|f| f.is("secure_boot_enabled")).unwrap_or(false),
-        tpm: !bios && (c.has("tpm") || manifest(&c).any(|n| n.to_lowercase().contains("tpm"))),
+        // The manifest names a TPM in every machine, so it does not count.
+        tpm: !bios && c.has("tpm"),
         // Windows is installed already.
         skip_windows_check: false,
     };
@@ -465,7 +487,7 @@ pub fn inspect(path: &Path, hints: Hints) -> Result<Found> {
         security,
         processor: Processor {
             count: c.int("settings/processors/count").unwrap_or(1).clamp(1, 256) as u32,
-            nested: c.get("settings/processors").is_some_and(|p| p.has("virtualization_extensions")),
+            nested: c.is("settings/processors/nested_virtualization/enabled").unwrap_or(false),
             weight: c.int("settings/processors/weight").unwrap_or(100).clamp(1, 10_000) as u32,
         },
         memory: memory(&c),
@@ -478,7 +500,7 @@ pub fn inspect(path: &Path, hints: Hints) -> Result<Found> {
         shares: Vec::new(),
         rosetta: false,
         integration: Integration::default(),
-        checkpoints: CheckpointPolicy::default(),
+        checkpoints: checkpoints(&c),
         automation: automation(&c),
         parent_checkpoint: None,
         pending_restore_image: None,
@@ -514,11 +536,41 @@ pub fn inspect(path: &Path, hints: Hints) -> Result<Found> {
     if c.int("global_settings/snapshots/list/size").unwrap_or(0) > 0 {
         issues.push("The checkpoints stay behind. The machine is imported as it is now.".into());
     }
+    let when = |what: &str| c.int(&format!("properties/last_powered_{what}_time")).unwrap_or(0);
+    // Saving counts as off, but the memory is in the file next to the settings,
+    // which has some 50 KB otherwise.
+    let saved = fs::metadata(path.with_extension("VMRS")).or_else(|_| fs::metadata(path.with_extension("vmrs")));
+    if when("on") > when("off") || saved.is_ok_and(|m| m.len() > 1 << 20) {
+        issues.push(
+            "The machine was running or saved when it was exported. Here it starts as after a power failure, without \
+             what was only in its memory. Exporting it after a shutdown is safer."
+                .into(),
+        );
+    }
     Ok(Found { config, issues, switches, disks })
 }
 
-fn manifest(c: &Value) -> impl Iterator<Item = &str> {
-    c.get("manifest").map_or(&[][..], Value::children).iter().filter_map(|(_, d)| d.text("name"))
+/// All devices, in the order in which Hyper-V lists them.
+fn devices(c: &Value) -> Vec<&(String, Value)> {
+    let order: Vec<String> = c
+        .get("manifest")
+        .map_or(&[][..], Value::children)
+        .iter()
+        .filter_map(|(_, d)| Some(format!("_{}_", d.text("instance")?)))
+        .collect();
+    let mut all: Vec<_> = c.children().iter().collect();
+    all.sort_by_key(|(n, _)| order.iter().position(|o| o.eq_ignore_ascii_case(n)).unwrap_or(usize::MAX));
+    all
+}
+
+/// Older versions only had the standard ones, and nothing to choose.
+fn checkpoints(c: &Value) -> CheckpointPolicy {
+    let kind = c.int("global_settings/snapshots/user_type");
+    CheckpointPolicy {
+        enabled: kind != Some(2),
+        kind: if kind == Some(5) { CheckpointKind::Standard } else { CheckpointKind::Production },
+        automatic: c.is("global_settings/snapshots/enable_automatic").unwrap_or(false),
+    }
 }
 
 fn memory(c: &Value) -> Memory {
@@ -550,7 +602,8 @@ fn automation(c: &Value) -> Automation {
             Some(2) => StartAction::Always,
             _ => StartAction::IfWasRunning,
         },
-        start_delay_s: power("host_startup/delay").unwrap_or(0).clamp(0, 86_400) as u32,
+        // Stored in units of 100 ns.
+        start_delay_s: (power("host_startup/delay").unwrap_or(0) / 10_000_000).clamp(0, 86_400) as u32,
         stop: match power("host_shutdown/action") {
             Some(0) => StopAction::TurnOff,
             Some(2) => StopAction::ShutDown,
@@ -576,7 +629,7 @@ fn drives(c: &Value, path: &Path, config: &mut VmConfig, disks: &mut Vec<(usize,
     };
     // The IDE controller comes first, because it has the disk a BIOS starts.
     let ide = "_83f8638b-8dca-4152-9eda-2ca8b33039b4_";
-    let mut devices: Vec<_> = c.children().iter().collect();
+    let mut devices = devices(c);
     devices.sort_by_key(|(n, _)| !n.eq_ignore_ascii_case(ide));
     for (_, d) in devices {
         for drive in numbered(d, "controller").iter().flat_map(|k| numbered(k, "drive")) {
@@ -600,6 +653,10 @@ fn drives(c: &Value, path: &Path, config: &mut VmConfig, disks: &mut Vec<(usize,
                     let mut x = Drive::new(DriveKind::Dvd, Bus::Usb, found);
                     x.read_only = true;
                     dvds.push(x);
+                }
+                // An export does not contain it.
+                ("VFD", Some(f)) if found.is_none() => {
+                    issues.push(format!("The floppy disk {f} was not found next to the settings. The machine comes without it."));
                 }
                 ("VFD", _) if config.boot == Boot::Bios && floppies.is_empty() && found.is_some() => {
                     floppies.push(Drive::new(DriveKind::Floppy, Bus::Ide, found));
@@ -639,34 +696,72 @@ fn drives(c: &Value, path: &Path, config: &mut VmConfig, disks: &mut Vec<(usize,
     config.drives.extend(floppies);
 }
 
+/// The rules of a port, which Hyper-V stores as its switch uses them.
+fn rules(name: &str, adapter: &Value, issues: &mut Vec<String>) -> PortPolicy {
+    let mut p = PortPolicy::default();
+    let data = |feature: &str| -> Option<&[u8]> {
+        let all = adapter.get(&format!("Connection/Feature_{feature}"))?.children();
+        all.iter().find_map(|(n, v)| n.to_ascii_lowercase().starts_with("setting_").then(|| v.bytes("Data"))?)
+    };
+    let num = |d: &[u8], at: usize, len: usize| {
+        d.get(at..at + len).map_or(0, |b| b.iter().rev().fold(0u64, |n, b| n << 8 | u64::from(*b)))
+    };
+    if let Some(d) = data("952C5004-4465-451C-8CB8-FA9AB382B773") {
+        match (num(d, 0, 4), num(d, 4, 2)) {
+            (1, vlan @ 1..=4094) => p.vlan = Some(vlan as u16),
+            (0 | 1, _) => {}
+            (2, _) => issues.push(format!("\"{name}\" carried several VLANs at once, which switches here cannot do. It comes without a VLAN.")),
+            _ => issues.push(format!("\"{name}\" had a private VLAN, which switches here do not have. Its setting \"Protected\" is similar.")),
+        }
+    }
+    if let Some(d) = data("24AD3CE1-69BD-4978-B2AC-DAAD389D699C") {
+        p.max_mbps = Some(num(d, 16, 8).div_ceil(1_000_000)).filter(|n| *n > 0).map(|n| n.min(u64::from(u32::MAX)) as u32);
+        if num(d, 0, 8) > 0 || num(d, 8, 8) > 0 {
+            issues.push(format!("\"{name}\" had a part of the network set aside for it. Switches here can only limit an adapter."));
+        }
+    }
+    if let Some(d) = data("776E0BA7-94A1-41C8-8F28-951F524251B5") {
+        let on = |at: usize| d.get(at) == Some(&1);
+        (p.allow_mac_spoofing, p.dhcp_guard, p.router_guard) = (on(0), on(1), on(2));
+        p.mirroring = match d.get(3) {
+            Some(1) => Mirroring::Destination,
+            Some(2) => Mirroring::Source,
+            _ => Mirroring::None,
+        };
+    }
+    p
+}
+
 fn adapters(c: &Value, config: &mut VmConfig, issues: &mut Vec<String>) -> Vec<Option<String>> {
-    // Rules are stored as undocumented binary data.
-    const RULES: [&str; 3] = [
-        "Connection/Feature_952C5004-4465-451C-8CB8-FA9AB382B773",
-        "Connection/Feature_776E0BA7-94A1-41C8-8F28-951F524251B5",
-        "Connection/Feature_24AD3CE1-69BD-4978-B2AC-DAAD389D699C",
-    ];
+    let pc = config.engine == EngineKind::Qemu && config.arch == GuestArch::X86_64;
+    let old = config.guest == GuestOs::Windows || config.boot == Boot::Bios;
+    // The older kind are slots of one device, of which most are empty.
+    let mut all: Vec<(&Value, String, String, bool)> = Vec::new();
+    for (_, d) in devices(c) {
+        if let Some(mac) = d.text("MacAddress") {
+            let mac = mac.chars().filter(char::is_ascii_hexdigit).collect();
+            all.push((d, d.text("FriendlyName").unwrap_or("Network adapter").to_owned(), mac, false));
+        }
+        for (n, card) in d.children() {
+            if n.to_ascii_lowercase().starts_with("ethernet_card") && card.is("is_attached") == Some(true) {
+                let mac = card.bytes("mac_address").unwrap_or(&[]).iter().map(|b| format!("{b:02x}")).collect();
+                all.push((card, card.text("friendly_name").unwrap_or("Network adapter").to_owned(), mac, true));
+            }
+        }
+    }
     let mut switches = Vec::new();
-    for (_, d) in c.children() {
-        let Some(mac) = d.text("MacAddress") else { continue };
-        let name = d.text("FriendlyName").unwrap_or("Network adapter").to_owned();
-        let digits: String = mac.chars().filter(char::is_ascii_hexdigit).collect();
+    for (d, name, digits, emulated) in all {
         let pairs: Vec<&str> = (0..digits.len() / 2).map(|i| &digits[i * 2..i * 2 + 2]).collect();
         let mac = pairs.join(":").to_lowercase();
         let good = parse_mac(&mac).is_ok_and(|m| m != [0; 6] && m[0] & 1 == 0)
             && !config.nics.iter().any(|n| n.mac == mac);
-        if RULES.iter().any(|r| d.get(r).is_some()) {
-            issues.push(format!("\"{name}\" has VLAN, bandwidth or security rules. Set them again in its settings."));
-        }
         config.nics.push(Nic {
             id: Uuid::new_v4(),
+            policy: rules(&name, d, issues),
             name,
             switch: None,
             mac: if good { mac } else { random_mac() },
-            legacy: config.engine == EngineKind::Qemu
-                && config.arch == GuestArch::X86_64
-                && (config.guest == GuestOs::Windows || config.boot == Boot::Bios),
-            policy: PortPolicy::default(),
+            legacy: pc && (old || emulated),
             forwards: Vec::new(),
         });
         let connected = d.is("IsConnected").unwrap_or(true);

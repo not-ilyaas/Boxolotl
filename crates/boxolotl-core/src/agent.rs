@@ -251,7 +251,7 @@ fn lines_of(screen: &[char], lines: usize) -> String {
     out.trim_end().to_owned()
 }
 
-fn from_base64(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn from_base64(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() / 4 * 3);
     let (mut bits, mut n) = (0u32, 0);
     for c in s.bytes().filter(|c| !matches!(c, b'=' | b'\n' | b'\r')) {

@@ -1041,6 +1041,10 @@ impl Manager {
             f.issues.push("The TPM needs swtpm. Run \"brew install swtpm\" in Terminal before starting the machine.".into());
         }
         let p = self.probe();
+        if f.config.processor.nested && (f.config.engine != EngineKind::Apple || !p.nested) {
+            f.config.processor.nested = false;
+            f.issues.push("The machine cannot run virtual machines of its own here.".into());
+        }
         if p.max_processors > 0 && f.config.processor.count > p.max_processors {
             f.config.processor.count = p.max_processors;
             f.issues.push(format!("This Mac can give a machine {} processors at most.", p.max_processors));
@@ -1079,7 +1083,7 @@ impl Manager {
         let dir = VmDir(unused(&self.0.paths.default_vm_folder()?, &safe_name(&c.name), Some("boxvm")));
         let mut total = 0;
         for (i, from) in &disks {
-            let stem = from.file_stem().unwrap_or_default().to_string_lossy();
+            let stem = hyperv::disk_name(from);
             let taken: Vec<_> = c.drives.iter().filter_map(|d| d.path.clone()).collect();
             let name = (1..)
                 .map(|n| if n == 1 { format!("{stem}.img") } else { format!("{stem} {n}.img") })
