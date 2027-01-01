@@ -59,8 +59,11 @@ pub fn serve(socket: &Path, to: u32, disk: Disk) -> Result<Served> {
         if let Err(e) = talk(&link, &disk) {
             eprintln!("The connection between QEMU and the USB drive ended. {e}");
         }
-        // The other handle keeps it open, and QEMU would wait for an answer.
+        // QEMU would wait for an answer while the connection is open. On a Mac
+        // that is as long as there is any handle of it, so the other one goes too.
         let _ = link.shutdown(std::net::Shutdown::Both);
+        *shared.lock().unwrap() = Way::Over;
+        drop(link);
         if !disk.read_only {
             let _ = flush(&disk.file);
         }
@@ -348,6 +351,9 @@ pub mod client {
         /// Asks in the same order as QEMU 11.
         pub fn connect(socket: &Path) -> io::Result<Self> {
             let mut link = UnixStream::connect(socket)?;
+            // A test that waits forever does not say what is wrong.
+            link.set_read_timeout(Some(PATIENCE))?;
+            link.set_write_timeout(Some(PATIENCE))?;
             let mut c = Self { link: link.try_clone()?, size: 0, flags: 0, blocks: [0; 3] };
             assert_eq!(read::<8>(&link)?, *b"NBDMAGIC");
             assert_eq!(read::<8>(&link)?, *b"IHAVEOPT");
@@ -489,7 +495,7 @@ mod tests {
     fn what_cannot_be_is_refused_and_the_rest_goes_on() {
         let p = Place::new("bad");
         let before = p.drive();
-        let _s = p.serve(false, std::process::id());
+        let s = p.serve(false, std::process::id());
         let mut c = Client::connect(&p.socket()).unwrap();
         // Behind the end, no whole sectors, a sum that does not fit, too much.
         for (at, n) in [(8 << 20, 512), ((8 << 20) - 512, 1024), (100, 512), (0, 100), (u64::MAX - 511, 512), (0, (4 << 20) + 512)] {
@@ -501,8 +507,12 @@ mod tests {
         assert_eq!(c.read(0, 512).unwrap(), before[..512]);
         assert_eq!(p.drive(), before);
         // Nobody knows where the next request starts after this one.
-        assert!(c.write(0, &vec![1; (4 << 20) + 512], false).is_err());
+        let e = c.write(0, &vec![1; (4 << 20) + 512], false).unwrap_err();
+        assert!(!matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut), "{e}");
         assert_eq!(p.drive(), before);
+        assert!(soon(|| s.is_over()));
+        // A Mac only tells the other end when no handle is left here.
+        assert!(matches!(*s.way.lock().unwrap(), Way::Over));
     }
 
     #[test]

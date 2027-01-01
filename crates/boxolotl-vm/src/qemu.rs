@@ -90,8 +90,21 @@ struct Line {
     qmp: Option<Qmp<UnixStream>>,
 }
 
+/// Whether the other end has hung up. macOS does not always say so to somebody who
+/// writes, and then a command would seem to have arrived.
+fn has_ended(link: &UnixStream) -> bool {
+    let mut b = 0u8;
+    // SAFETY: there is room for the one byte, which stays in the socket.
+    let n = unsafe { libc::recv(link.as_raw_fd(), (&raw mut b).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
+    n == 0 || n < 0 && !matches!(io::Error::last_os_error().kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
+}
+
 impl Line {
     fn open(&mut self) -> Result<&mut Qmp<UnixStream>> {
+        if self.qmp.as_ref().is_some_and(|q| has_ended(q.socket())) {
+            eprintln!("QEMU has hung up, so there is a new connection.");
+            self.qmp = None;
+        }
         if self.qmp.is_none() {
             let link = UnixStream::connect(&self.socket)
                 .map_err(|e| Error::new("qemu", format!("Boxolotl lost its connection to QEMU and cannot get it back. {e}")))?;
@@ -786,8 +799,10 @@ mod tests {
         let (mut keys, mut drive) = (0, None);
         let (mut input, came) = (link.try_clone().unwrap(), Cell::new(None));
         let mut lines = BufReader::new(Taking(&input, &came)).lines();
+        let mut gone = false;
         loop {
-            let Some(Ok(line)) = lines.next() else {
+            let line = if std::mem::take(&mut gone) { None } else { lines.next() };
+            let Some(Ok(line)) = line else {
                 // The next worker can come, like with QEMU.
                 door.set_nonblocking(true).unwrap();
                 let mut next = None;
@@ -845,9 +860,12 @@ mod tests {
                 let [w, h] = rfb::serve(came.take().unwrap().into(), 4);
                 writeln!(notes, "> size {w} {h}").unwrap();
             }
+            // On a Mac, others can still write to a connection that one end has
+            // shut down. With only this half, it is the same everywhere.
             if name == "hang-up-later" {
-                link.shutdown(std::net::Shutdown::Both).unwrap();
+                link.shutdown(std::net::Shutdown::Write).unwrap();
                 writeln!(notes, "> gone").unwrap();
+                gone = true;
             }
             if name == "quit" {
                 drop(drive);

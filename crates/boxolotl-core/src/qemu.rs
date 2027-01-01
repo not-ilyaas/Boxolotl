@@ -397,6 +397,10 @@ impl<S: Read + Write> Qmp<S> {
         Ok(q)
     }
 
+    pub fn socket(&self) -> &S {
+        &self.writer
+    }
+
     fn line(&mut self) -> Result<Value> {
         let mut s = String::new();
         match self.reader.read_line(&mut s) {

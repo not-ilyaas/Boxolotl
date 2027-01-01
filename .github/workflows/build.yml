@@ -30,9 +30,12 @@ jobs:
       # Says everything that fails at once, not only the first.
       - run: cargo test --locked --no-fail-fast
         timeout-minutes: 15
+      # These two say what they find even if a test has failed.
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
       # Only a Mac shows what QEMU makes of a whole disk of a Mac.
       - name: Give a disk to a real QEMU
+        if: ${{ !cancelled() }}
         run: |
           brew install --quiet qemu
           export BOXOLOTL_REAL_QEMU="$(brew --prefix)/bin/qemu-system-aarch64"
