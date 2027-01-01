@@ -83,6 +83,10 @@ impl Paths {
     pub fn vm_socket(&self, id: Uuid) -> PathBuf {
         self.run.join(format!("v-{}.sock", &id.simple().to_string()[..12]))
     }
+    /// The serial port of a machine. The path in its settings leads here.
+    pub fn serial_socket(&self, id: Uuid) -> PathBuf {
+        self.run.join(format!("s-{}.sock", &id.simple().to_string()[..12]))
+    }
 
     pub fn settings(&self) -> Result<HostSettings> {
         Ok(read_json(&self.settings_file())?.unwrap_or_default())

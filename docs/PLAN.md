@@ -521,7 +521,14 @@ a row.
       an adapter, and a Debian, off and saved. The file systems have no errors, checkpoints included
 - [x] Hyper-V accepts the VHD and VHDX that Boxolotl writes, and Debian starts in Hyper-V from a VHDX that
       Boxolotl made of Debian's QCOW2 image (2027-01-01)
-- [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts on a Mac
+- [x] A generation 1 machine exported from Hyper-V, with its `.vmcx` file and a checkpoint, is imported and
+      starts on a Mac from its BIOS. Its disk counts its starts and went on with the right number
+      (2027-01-01, 0.2.0 test 3)
+- [ ] The same machine with its serial port. In test 3, QEMU refused to start: the socket was in the machine's
+      folder, and macOS takes no path beyond 103 bytes. It is in the folder for sockets now
+- [ ] A Debian exported from Hyper-V is imported and starts on a Mac. In test 3 its kernel started, but the
+      screen stays dark until the driver for `virtio-gpu-pci` is loaded, which takes long with an emulated
+      processor. Linux on Intel has `virtio-vga` now, like Windows, which shows a picture from the start
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
       to start with a floppy
 - [x] macOS 26: machines on an external switch get an address from the router (2026-12-31, test 23). In

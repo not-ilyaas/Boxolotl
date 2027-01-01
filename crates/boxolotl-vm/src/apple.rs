@@ -3,7 +3,7 @@
 //! Both are used on the main thread only, where the app's event loop runs.
 //! Requests arrive on other threads, hop over, and wait for the answer.
 
-use crate::engine::{Engine, KEY_PACE, Link, Notify, Patience, Stopped, Usage};
+use crate::engine::{Engine, KEY_PACE, Link, Notify, Patience, Stopped, Usage, serial_socket};
 use crate::input;
 use crate::machine::Machine;
 use block2::{DynBlock, RcBlock};
@@ -177,7 +177,6 @@ impl Write for AgentLink {
 
 /// Lets other programs open the machine's serial port as a Unix socket.
 fn serve_serial(path: &Path, pipes: &Pipes) -> Result<()> {
-    let _ = std::fs::remove_file(path);
     let l = UnixListener::bind(path).map_err(|e| Error::io(format!("Could not open {}", path.display()), e))?;
     let client: Arc<Mutex<Option<UnixStream>>> = Arc::default();
     let mut out = pipes.from_guest.try_clone()?;
@@ -506,10 +505,12 @@ impl Apple {
                 }
             }
         }
-        if let (Some(SerialPort::Socket { path }), Some(p)) = (&self.config.serial, &self.serial)
-            && !self.serial_open.swap(true, Ordering::Relaxed)
+        if let Some(p) = &self.serial
+            && !self.serial_open.load(Ordering::Relaxed)
+            && let Some(socket) = serial_socket(&self.paths, &self.dir, &self.config)?
         {
-            serve_serial(&self.dir.resolve(path)?, p)?;
+            serve_serial(&socket, p)?;
+            self.serial_open.store(true, Ordering::Relaxed);
         }
         let notify = self.notify.clone();
         let display = self.config.display.clone();

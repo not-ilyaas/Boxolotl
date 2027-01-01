@@ -577,6 +577,7 @@ impl Machine {
             let _ = fs::remove_file(self.dir.running_marker());
         }
         let _ = fs::remove_file(self.paths.vm_socket(id));
+        let _ = fs::remove_file(self.paths.serial_socket(id));
         // The last changes still have to reach the replica.
         if !keep && partner::active(&self.dir) {
             self.replicate(id, "last");

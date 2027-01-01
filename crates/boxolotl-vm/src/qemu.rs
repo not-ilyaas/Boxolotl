@@ -1,7 +1,7 @@
 //! Starts QEMU and looks after it.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
-use crate::engine::{Engine, KEY_PACE, Link, Notify, Patience, Stopped, Usage};
+use crate::engine::{Engine, KEY_PACE, Link, Notify, Patience, Stopped, Usage, serial_socket};
 use crate::nbd::{self, Disk, Served};
 use crate::picture::{Picture, thumbnail};
 use crate::rfb;
@@ -343,6 +343,7 @@ impl Qemu {
         for s in [&qmp, &agent].into_iter().chain(&clipboard) {
             let _ = std::fs::remove_file(s);
         }
+        let serial = serial_socket(&self.paths, &self.dir, c)?;
         let tpm = self.start_tpm()?;
         let setup_disc = self.setup_disc()?;
         let vnc = (10..1000u16)
@@ -358,6 +359,7 @@ impl Qemu {
                 qmp: &qmp,
                 agent: &agent,
                 clipboard: clipboard.as_deref(),
+                serial: serial.as_deref(),
                 tpm: tpm.as_ref().map(|(socket, device)| (socket.as_path(), *device)),
                 setup_disc: setup_disc.as_deref(),
                 vnc_display: vnc,
@@ -1180,7 +1182,7 @@ mod tests {
             .status();
         assert!(image.unwrap().success());
         type Change = fn(&mut VmConfig);
-        let kinds: [(&str, Change); 4] = [
+        let kinds: [(&str, Change); 5] = [
             ("Windows", |c| c.display.virtio = true),
             ("Linux", |c| {
                 c.guest = GuestOs::Linux;
@@ -1203,6 +1205,11 @@ mod tests {
                 c.drives.push(Drive::new(DriveKind::Dvd, Bus::Ide, None));
                 c.nics[0].legacy = true;
             }),
+            ("Linux on Intel", |c| {
+                c.guest = GuestOs::Linux;
+                c.arch = GuestArch::X86_64;
+                c.security.skip_windows_check = false;
+            }),
             ("An old PC", |c| {
                 c.arch = GuestArch::X86_64;
                 c.boot = Boot::Bios;
@@ -1213,8 +1220,11 @@ mod tests {
                     Drive::new(DriveKind::Dvd, Bus::Ide, None),
                 ];
                 c.nics[0].legacy = true;
+                c.serial = Some(SerialPort::Socket { path: "serial.sock".into() });
             }),
         ];
+        let printed = dir.0.join("serial.log");
+        std::fs::write(&printed, "before").unwrap();
         let mut wrong = Vec::new();
         for (kind, change) in kinds {
             let c = place.config(|c| {
@@ -1234,7 +1244,7 @@ mod tests {
             if let Some(f) = &firmware {
                 f.make_variables(&vars).unwrap();
             }
-            let [qmp, agent, clipboard] = ["q", "a", "c"].map(|s| place.0.join(s));
+            let [qmp, agent, clipboard, serial] = ["q", "a", "c", "s"].map(|s| place.0.join(s));
             let args = qemu::arguments(
                 &c,
                 &dir,
@@ -1243,6 +1253,7 @@ mod tests {
                     qmp: &qmp,
                     agent: &agent,
                     clipboard: c.clipboard_helper().then_some(clipboard.as_path()),
+                    serial: Some(&serial),
                     tpm: None,
                     setup_disc: c.security.skip_windows_check.then_some(disc.as_path()),
                     vnc_display: (10..1000).find(|n| TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok()).unwrap(),
@@ -1270,6 +1281,9 @@ mod tests {
             };
             let mut m = Qmp::new(link.try_clone().unwrap(), link).unwrap();
             assert_eq!(m.execute("query-status", Value::Null).unwrap()["status"], "prelaunch", "{kind}");
+            if matches!(c.serial, Some(SerialPort::Socket { .. })) {
+                UnixStream::connect(&serial).unwrap();
+            }
             m.execute("quit", Value::Null).unwrap();
             assert!(child.wait().unwrap().success(), "{kind}: {}", read());
             eprintln!("{kind}: {}", read());
@@ -1281,6 +1295,7 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(std::fs::read_to_string(printed).unwrap().starts_with("before"));
     }
 
     #[test]

@@ -4,11 +4,15 @@ use crate::picture::{Picture, none};
 use boxolotl_core::drives::UsbDrive;
 use boxolotl_core::ipc::{Clipboard, DrivePort};
 use boxolotl_core::model::{Forward, VmConfig};
+#[cfg(unix)]
+use boxolotl_core::{model::SerialPort, store::{Paths, VmDir}};
 use boxolotl_core::{Error, Result};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::Ipv4Addr;
 use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::time::Duration;
 use std::sync::Arc;
 
@@ -20,6 +24,32 @@ pub enum Stopped {
     Failed(String),
 }
 pub type Notify = Arc<dyn Fn(Stopped) + Send + Sync>;
+
+/// Prepares the socket of a serial port and says where to open it. macOS refuses
+/// paths beyond 103 bytes, which a machine's folder easily has, so the path in
+/// the settings is a link to a short one.
+#[cfg(unix)]
+pub fn serial_socket(paths: &Paths, dir: &VmDir, c: &VmConfig) -> Result<Option<PathBuf>> {
+    use std::os::unix::fs::{FileTypeExt, symlink};
+    let Some(SerialPort::Socket { path }) = &c.serial else { return Ok(None) };
+    let (link, socket) = (dir.resolve(path)?, paths.serial_socket(c.id));
+    let failed = |e| Error::io(format!("Could not open the serial port at {}", link.display()), e);
+    match std::fs::symlink_metadata(&link).map(|m| m.file_type()) {
+        Ok(t) if t.is_socket() => std::fs::remove_file(&link).map_err(failed)?,
+        // From the last start, perhaps on another Mac.
+        Ok(t) if t.is_symlink() && std::fs::read_link(&link).is_ok_and(|to| to.extension().is_some_and(|e| e == "sock")) => {
+            std::fs::remove_file(&link).map_err(failed)?;
+        }
+        Ok(_) => {
+            return Err(Error::invalid(format!("There is something else at {}. Choose another path for the serial port.", link.display())));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(failed(e)),
+    }
+    let _ = std::fs::remove_file(&socket);
+    symlink(&socket, &link).map_err(failed)?;
+    Ok(Some(socket))
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Usage {
@@ -174,5 +204,36 @@ mod tests {
     fn makes_the_clipboard_disc() {
         let made = std::env::var_os("BOXOLOTL_DISC").expect("started by the test above");
         std::fs::write(made, clipboard_disc().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_serial_port_opens_however_long_the_path_is() {
+        use std::os::unix::net::{UnixListener, UnixStream};
+        let root = std::env::temp_dir().join(format!("bxs-{}", std::process::id()));
+        let paths = Paths::at(root.clone());
+        paths.ensure().unwrap();
+        let dir = VmDir(root.join("A machine with a long name ".repeat(6)));
+        std::fs::create_dir_all(&dir.0).unwrap();
+        let c: VmConfig = serde_json::from_value(serde_json::json!({
+            "version": 1, "id": uuid::Uuid::new_v4(), "name": "L", "created_ms": 1, "guest": "other",
+            "engine": "qemu", "arch": "x86_64", "boot": {"kind": "bios"}, "serial": {"kind": "socket", "path": "serial.sock"},
+        }))
+        .unwrap();
+        let link = dir.0.join("serial.sock");
+        assert!(UnixListener::bind(&link).is_err());
+        // The second start finds what the first one left.
+        for _ in 0..2 {
+            let socket = serial_socket(&paths, &dir, &c).unwrap().unwrap();
+            let _door = UnixListener::bind(&socket).unwrap();
+            assert_eq!(std::fs::canonicalize(&link).unwrap(), std::fs::canonicalize(&socket).unwrap());
+            UnixStream::connect(&socket).unwrap();
+        }
+        // A file is not ours to replace.
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "a disk").unwrap();
+        assert!(serial_socket(&paths, &dir, &c).unwrap_err().message.contains("something else"));
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "a disk");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

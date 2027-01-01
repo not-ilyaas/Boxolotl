@@ -172,7 +172,7 @@ const views = {
     const p = c.serial?.path || '';
     return [
       u.field('Serial port', u.select(c.serial?.kind || null, [[null, 'None'], ['file', 'Write to a file'], ['socket', 'Unix socket']], (k) => { c.serial = k ? { kind: k, path: p || (k === 'file' ? 'serial.log' : 'serial.sock') } : null; }, { disabled: off }), 'A socket is the counterpart of Hyper-V\'s named pipe.'),
-      c.serial && u.field('Path', u.text(p, (x) => { c.serial.path = x; }, { disabled: off }), 'A short path is inside the machine\'s folder.'),
+      c.serial && u.field('Path', u.text(p, (x) => { c.serial.path = x; }, { disabled: off }), c.serial.kind === 'socket' ? 'A short path is inside the machine\'s folder. To open it in Terminal, go to that folder first: macOS refuses sockets with long paths.' : 'A short path is inside the machine\'s folder.'),
     ];
   },
   security: (c, off) => {

@@ -113,6 +113,8 @@ pub struct Runtime<'a> {
     pub agent: &'a Path,
     /// For machines with [`VmConfig::clipboard_helper`].
     pub clipboard: Option<&'a Path>,
+    /// For machines whose serial port is a socket.
+    pub serial: Option<&'a Path>,
     /// The TPM's socket, and the device from [`tpm_device`].
     pub tpm: Option<(&'a Path, &'a str)>,
     /// From [`crate::windows`].
@@ -259,7 +261,10 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
         GuestOs::Windows if c.display.virtio => add("-device", format!("virtio-vga,{size}")),
         GuestOs::Windows if arm => add("-device", "ramfb".into()),
         GuestOs::Windows => add("-device", "VGA,vgamem_mb=64".into()),
-        _ => add("-device", format!("virtio-gpu-pci,{size}")),
+        _ if arm => add("-device", format!("virtio-gpu-pci,{size}")),
+        // The plain one stays dark until the system has loaded its driver. That
+        // takes minutes when the processor is emulated.
+        _ => add("-device", format!("virtio-vga,{size}")),
     }
     // A viewer that wants the screen for itself must not get in the way of the
     // second connection that changes the size of the screen.
@@ -377,12 +382,14 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
         add("-tpmdev", "emulator,id=tpm0,chardev=tpm".into());
         add("-device", format!("{device},tpmdev=tpm0"));
     }
-    match &c.serial {
-        Some(SerialPort::File { path }) => add("-serial", format!("file:{}", esc(&dir.resolve(path)?)?)),
-        Some(SerialPort::Socket { path }) => {
-            add("-serial", format!("unix:{},server=on,wait=off", esc(&dir.resolve(path)?)?));
+    match (&c.serial, r.serial) {
+        (Some(SerialPort::File { path }), _) => {
+            // The short form, "file:", empties the file at every start.
+            add("-chardev", format!("file,id=serial,append=on,path={}", esc(&dir.resolve(path)?)?));
+            add("-serial", "chardev:serial".into());
         }
-        None => add("-serial", "none".into()),
+        (Some(SerialPort::Socket { .. }), Some(s)) => add("-serial", format!("unix:{},server=on,wait=off", esc(s)?)),
+        _ => add("-serial", "none".into()),
     }
     a.push("-nodefaults".into());
     a.push("-no-user-config".into());
@@ -502,6 +509,7 @@ mod tests {
             qmp: p,
             agent: p,
             clipboard: c.clipboard_helper().then_some(p),
+            serial: Some(p),
             tpm: uefi.then_some((p, "tpm-crb")),
             setup_disc: c.security.skip_windows_check.then_some(p),
             vnc_display: 10,
@@ -522,6 +530,16 @@ mod tests {
             policy: PortPolicy::default(),
             forwards: Vec::new(),
         }
+    }
+
+    #[test]
+    fn linux_on_intel_has_a_picture_before_its_driver() {
+        let screen = |arch| {
+            build(|c, _| (c.guest, c.arch, c.security.skip_windows_check) = (GuestOs::Linux, arch, false), &[], true)
+        };
+        let (intel, arm) = (screen(GuestArch::X86_64), screen(GuestArch::Arm64));
+        assert!(intel.contains("virtio-vga,xres=1280,yres=800") && !intel.contains("virtio-gpu-pci"), "{intel}");
+        assert!(arm.contains("virtio-gpu-pci,xres=1280,yres=800") && !arm.contains("virtio-vga"), "{arm}");
     }
 
     #[test]
