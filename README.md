@@ -159,8 +159,8 @@ why. "Remove Clipboard" on the same disc removes the helper again.
 
 ### Use a USB drive in a machine
 
-> This is new and has not been tried on a real Mac yet. Use a stick with nothing important
-> on it.
+> This is new. It works with Linux and Windows, but was only tried on one Mac with one stick.
+> Start with a stick that has nothing important on it.
 
 Plug the stick or drive into your Mac, start the machine, and choose "Connect a USB drive"
 in its menu. The machine gets the whole drive, as if it were plugged into it:

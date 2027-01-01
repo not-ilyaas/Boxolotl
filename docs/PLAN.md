@@ -462,14 +462,17 @@ a row.
       SSH keys and address while both run (test 28)
 - [x] A copy of a Debian that was installed by hand runs beside the original, with an address of its own
       (2026-12-31, test 28). Host name and SSH keys are the same in both, as described
+- [x] A template from a Debian that was installed by hand makes a machine that starts and has an address
+      (2027-01-01)
 - [ ] Saving a template and making a machine from it take seconds on APFS (test 28)
 - [ ] A template from Windows after Sysprep, and one from macOS
-- [ ] A USB stick goes to a Linux machine with Apple's engine, which reads and writes it, and comes back
-      to the Mac after Disconnect and after the machine is off (test 29)
-- [ ] The same with Windows in QEMU (test 29)
+- [x] A USB stick goes to a Linux machine with Apple's engine, which reads and writes it, and comes back
+      to the Mac after Disconnect (2027-01-01, Debian 13)
+- [x] It also comes back when the machine is shut down without Disconnect (2027-01-01)
+- [x] Windows in QEMU takes a USB stick too (2027-01-01)
 - [ ] macOS asks for the password once, with the names of the drive and the machine (test 29)
 - [ ] A stick that is pulled out is gone from the overview within half a minute (test 29)
-- [ ] An older Linux machine keeps its network after USB drives were turned on (test 29)
+- [x] An older Linux machine keeps its network after USB drives were turned on (2027-01-01, Debian 13)
 - [x] The Mac stays awake while a machine works (2026-12-30, test 13: `pmset -g assertions | grep "virtual
       machine"` shows the machine's name)
 - [x] It may sleep again when the machine is paused (2026-12-30, test 13: the line is gone)
