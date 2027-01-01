@@ -1,0 +1,46 @@
+<h1>Windows 11</h1>
+<p class="lead">Windows needs two downloads and QEMU, a free program. After that, Boxolotl does most of the work.</p>
+
+<h2 id="get">Get what you need</h2>
+<ol>
+  <li><p>QEMU, which runs Windows. With <a href="https://brew.sh">Homebrew</a>, run this in Terminal:</p>
+    <div class="command"><code>brew install qemu</code></div></li>
+  <li><p><a href="https://www.microsoft.com/software-download/windows11arm64">Windows 11 for ARM</a> from Microsoft. You need your own licence.</p></li>
+  <li><p>The drivers, <a href="https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso">virtio-win.iso</a>. Windows has none of its own for the network.</p></li>
+</ol>
+
+<h2 id="install">Install it</h2>
+<p>Press <b>New</b>, choose <b>Windows</b>, and then the Windows file under <b>Installer</b> and virtio-win.iso under <b>Drivers</b>.</p>
+<picture>
+  <source srcset="img/windows-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="img/windows-light.webp" width="640" height="676" loading="lazy" alt="The New machine window for Windows, with a Windows 11 file as the installer and virtio-win.iso as the drivers.">
+</picture>
+<p>Leave <b>Skip Windows 11's hardware check</b> on. Setup refuses machines without Secure Boot and a TPM, and QEMU has neither for ARM Macs yet (<a href="https://gitlab.com/qemu-project/qemu/-/issues/4663">QEMU issue 4663</a>). <b>Microsoft does not support Windows this way:</b> some updates may not install, and Windows Hello may not work.</p>
+<p>Press Create, and follow Windows Setup in the machine's window.</p>
+
+<h2 id="screen">A larger screen that follows its window</h2>
+<ol>
+  <li>In Windows, open the disc <b>Boxolotl</b> in Explorer and run <b>Install screen driver</b>, with virtio-win.iso still in a drive.</li>
+  <li>Shut Windows down. In the machine's settings, under <b>Screen and sound</b>, turn on <b>Large screen</b>.</li>
+  <li>Start Windows. This first start can stay black for a few minutes.</li>
+</ol>
+<p>Windows then fills its window when you resize it, and the View menu has a zoom. If the screen stays black, turn Large screen off again.</p>
+
+<h2 id="clipboard">Copy and paste</h2>
+<p>Choose <b>Set Up Shared Clipboard</b> in the Edit menu of the machine's window, and run <b>Install clipboard</b> on the disc "Boxolotl" in Windows. virtio-win.iso has to be in a drive, and your Windows user has to be an administrator, as the first one is.</p>
+<p>⌘X, ⌘C and ⌘V then work in Windows like Ctrl+X, Ctrl+C and Ctrl+V. Where nobody is signed in, ⌘V types the text instead.</p>
+<ul>
+  <li>Text and pictures go over, up to 32 MB at once. Copied files do not, except for a single picture.</li>
+  <li>In Windows, you can also paste a picture from the Mac into a folder or on the desktop. It becomes a file there.</li>
+  <li>On the Mac, paste a picture from Windows into a program, such as Notes.</li>
+  <li><b>Remove clipboard</b> on the same disc removes it again.</li>
+</ul>
+
+<h2 id="keys">Keys</h2>
+<p>⌘ is the Windows key, and ⌥ is Alt. Ctrl+Alt+Delete and others that a Mac does not have are in the <b>Keys</b> menu of the window.</p>
+
+<h2 id="differs">What is different from other machines</h2>
+<ul>
+  <li>Windows cannot be saved. Pause it, or shut it down.</li>
+  <li>Checkpoints keep its disks, not its memory. Shut Windows down before you take one that matters.</li>
+</ul>

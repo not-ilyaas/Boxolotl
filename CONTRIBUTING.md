@@ -33,6 +33,11 @@ licences of everything that is built into the programs.
 `app/ui` with made-up answers from `site/demo/demo.js`. When the window asks for something
 new, the demo needs an answer for it too.
 
+Each page of the guide is a file in `site/guide` with only its text. The script adds the
+rest and stops at links that lead nowhere. A new page also needs a place in the list in
+`scripts/site.mjs`. When you change how something works, change the guide with it, and say
+there when nobody has tried it on a real Mac yet.
+
 [The development plan](docs/PLAN.md) explains how the parts fit together.
 
 ## Licence

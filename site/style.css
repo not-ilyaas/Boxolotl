@@ -76,7 +76,7 @@ figcaption { margin-top: 14px; color: var(--soft); font-size: .88rem; text-align
 .pair { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; padding-top: clamp(72px, 10vw, 128px); }
 .pair picture { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 
-#features, #install, #questions { padding-top: clamp(80px, 11vw, 144px); }
+section:is(#features, #install, #questions) { padding-top: clamp(80px, 11vw, 144px); }
 .lead { margin-top: 14px; color: var(--soft); }
 .scroll { margin-block: 28px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }

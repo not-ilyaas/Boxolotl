@@ -1,0 +1,30 @@
+<h1>Disks and Hyper-V</h1>
+<p class="lead">Make a disk larger, get space back, and bring machines over from Hyper-V.</p>
+<div class="note"><p><b>Tested, but not on a real Mac yet.</b> The disk tools and the import pass their automatic tests. Nobody has tried them with real machines on a Mac so far, so have a copy first. <a href="problems.html#tell">Tell us</a> how it went.</p></div>
+
+<h2 id="larger">Make a disk larger</h2>
+<ol>
+  <li>Shut the machine down.</li>
+  <li>On the <b>Disks</b> page, choose its disk and press <b>Change size</b>. This needs test version 31 or newer.</li>
+  <li>Start the machine, and enlarge the partition there: in Windows with Disk Management, in Linux with its own tools. Until then, the system does not see the new space.</li>
+</ol>
+<p>A disk can also become smaller, but only if its last partition leaves room.</p>
+
+<h2 id="space">Get space back</h2>
+<p>A disk only takes the space that the machine has used. It does not shrink by itself when you delete files in the machine. Shut it down and press <b>Compact</b> on the Disks page.</p>
+
+<h2 id="import">Import a machine from Hyper-V</h2>
+<ol>
+  <li>On the Windows computer, shut the machine down and choose <b>Export</b> in Hyper-V Manager.</li>
+  <li>Copy the exported folder to your Mac.</li>
+  <li>In Boxolotl, press <b>Import a machine</b> under the list, and choose the folder.</li>
+  <li>Check what Boxolotl found, and press Import. The original files stay as they are.</li>
+</ol>
+<div class="note"><p><b>Most Hyper-V machines are made for Intel.</b> A Mac with Apple silicon has to emulate that processor, which is much slower. For daily work, install the ARM version of the system anew and copy your files over.</p></div>
+<p>Checkpoints and saved memory do not come along. In Hyper-V, delete the checkpoints first, so that their content is in the disk.</p>
+
+<h2 id="disk">Use only a disk</h2>
+<p>In the New machine window, choose <b>Copy an existing disk</b> under Disk. VHD and VHDX from Hyper-V work, and QCOW2 from QEMU and UTM. This is not for ready-made Linux, so choose <b>Install it myself</b> there.</p>
+
+<h2 id="formats">Which format?</h2>
+<p>Boxolotl's own machines have <b>raw</b> disks, which are the fastest on a Mac and make checkpoints instant. <b>Convert</b> on the Disks page makes a VHDX when you want to take a disk to Hyper-V.</p>

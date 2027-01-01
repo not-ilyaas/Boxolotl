@@ -1,0 +1,33 @@
+<h1>A second Mac</h1>
+<p class="lead">Manage the machines of another Mac from yours, move a machine there, or keep a copy there that stays up to date.</p>
+<div class="note"><p><b>Not tried with two real Macs yet.</b> It passes its automatic tests. Use it with a machine that you can do without, and <a href="problems.html#tell">tell us</a> how it went.</p></div>
+
+<h2 id="prepare">Prepare the other Mac</h2>
+<ol>
+  <li>Install the same version of Boxolotl on it.</li>
+  <li>Turn on <b>Remote Login</b> there, in System Settings under General, Sharing.</li>
+  <li><p>On your own Mac, make an SSH key if you have none, and give it to the other Mac. Use your user name there and its address:</p>
+    <div class="command"><code>ssh-keygen -t ed25519</code></div>
+    <div class="command"><code>ssh-copy-id anna@studio.local</code></div></li>
+  <li><p>Check that this answers without asking for the other Mac's password:</p>
+    <div class="command"><code>ssh anna@studio.local uptime</code></div></li>
+</ol>
+
+<h2 id="manage">Manage it from here</h2>
+<p>In Settings, under Other Macs, press <b>Add a Mac</b>. A choice at the top left then switches between both.</p>
+
+<h2 id="move">Move a machine</h2>
+<p>Choose <b>Move to another Mac</b> in the machine's … menu. It can run while its disks are copied. At the end, Windows and other QEMU machines pause and go on over there. The others shut down here and start there. When everything has arrived, the machine here goes to the Trash.</p>
+
+<h2 id="replica">Keep a replica</h2>
+<p>A replica is a copy on another Mac that gets the changes every few minutes. If your Mac fails, you go on there. Set it up under <b>Replication</b> on the machine's page.</p>
+<picture>
+  <source srcset="img/replica-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="img/replica-light.webp" width="642" height="865" loading="lazy" alt="The Replication page of a machine. Its replica is on another Mac and up to date.">
+</picture>
+<div class="scroll" tabindex="0" role="region" aria-label="What you can do with a replica"><table>
+  <tr><th scope="row">Test</th><td>On the other Mac. Makes a copy of the replica that you can start, without a network. Do this once, before you need it.</td></tr>
+  <tr><th scope="row">Hand over</th><td>Here, when the machine is off. Sends the last changes and goes on over there. Nothing is lost.</td></tr>
+  <tr><th scope="row">Fail over</th><td>On the other Mac, when this one is gone. Changes since the last copy are lost.</td></tr>
+</table></div>
+<p>A replica also copies mistakes: what you delete here is soon gone there. Keep some <b>Older states</b>, and a <a href="data.html#backup">backup</a> as well.</p>

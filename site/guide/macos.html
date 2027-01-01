@@ -1,0 +1,24 @@
+<h1>macOS</h1>
+<p class="lead">A virtual Mac on your Mac, to try a new version or to keep an app away from your own files.</p>
+
+<h2 id="install">Install it</h2>
+<ol>
+  <li>Press <b>New</b> and choose <b>macOS</b>. You need no file: Boxolotl downloads macOS from Apple, which is more than 10 GB.</li>
+  <li>Press Create. The list shows how far the installation is.</li>
+  <li>When the screen opens, answer the first questions of macOS like on a new Mac.</li>
+</ol>
+<p>If Boxolotl says that your Mac cannot run this version, update your own Mac first. For another version than the newest, choose its <code>.ipsw</code> file under <b>Restore image</b>. Apple allows two virtual Macs to run at the same time.</p>
+
+<h2 id="clipboard">Copy and paste</h2>
+<p>This needs macOS 15 or newer on your Mac.</p>
+<ol>
+  <li>Start the machine, and choose <b>Set Up Shared Clipboard</b> in the Edit menu of its window.</li>
+  <li>The virtual Mac gets a disc called "Boxolotl". Open it there, and double-click <b>Install Clipboard</b>.</li>
+  <li><p>If that does nothing, run this in the virtual Mac's Terminal:</p>
+    <div class="command"><code>bash /Volumes/Boxolotl/Install*</code></div></li>
+</ol>
+<p>Text and pictures go over in both directions while you use the machine's window. <b>Remove Clipboard</b> on the same disc removes the helper again.</p>
+
+<h2 id="folders">Share a folder with your Mac</h2>
+<p>Shut the machine down, open its settings, and add the folder under <b>Shared folders</b>. Then, in the virtual Mac's Terminal, with the name from there:</p>
+<div class="command"><code>mkdir -p ~/share &amp;&amp; mount_virtiofs share ~/share</code></div>

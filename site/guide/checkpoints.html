@@ -1,0 +1,26 @@
+<h1>Checkpoints</h1>
+<p class="lead">A checkpoint keeps a machine as it is now. If an update or an experiment goes wrong, go back to it.</p>
+
+<h2 id="take">Take one</h2>
+<p>Press <b>Checkpoint</b> on the machine's page. If it runs, you choose what to keep:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Kinds of checkpoints"><table>
+  <tr><th scope="row">Disks</th><td>Quick. Going back is like starting the machine anew. With the <a href="linux.html#agent">guest agent</a>, everything was written to the disk first. Without it, it is like a start after a power cut, so shut the machine down before one that matters.</td></tr>
+  <tr><th scope="row">Disks and memory</th><td>Going back continues exactly there, with every program still open. The machine pauses while its memory is written. Not for Windows, and not while a USB drive is connected.</td></tr>
+</table></div>
+<p>It is there at once, and takes no extra space until something changes.</p>
+
+<h2 id="back">Go back</h2>
+<picture>
+  <source srcset="../img/checkpoints-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="../img/checkpoints-light.webp" width="642" height="260" loading="lazy" alt="A tree of three checkpoints. The axolotl at the end marks where the machine is now.">
+</picture>
+<p>Shut the machine down, open <b>Checkpoints</b>, and press <b>Go back</b>. The disks and the settings become what they were then. Leave <b>Keep how it is now as a new checkpoint</b> on if you may want to return.</p>
+
+<h2 id="delete">Delete one</h2>
+<p>Use the … menu next to it. The machine itself does not change, and the other checkpoints stay. Delete old ones now and then: the longer you keep one, the more space it takes.</p>
+
+<h2 id="backup">It is not a backup</h2>
+<p>Checkpoints lie in the machine's own folder, on the same disk. If that disk breaks or you delete the machine, they are gone too. See <a href="data.html#backup">how to make a backup</a>.</p>
+
+<h2 id="automatic">By itself</h2>
+<p>In the machine's settings, under Checkpoints, <b>Take one at every start</b> always gives you the state before this start. Only the newest of these is kept.</p>

@@ -1,8 +1,8 @@
-// Puts the website together: copies site/, adds the app's window for the demo, and
-// fills in the newest version.
+// Puts the website together: copies site/, adds the app's window for the demo, makes
+// the pages of the guide, and fills in the newest version.
 //   node scripts/site.mjs <folder>
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 process.chdir(join(import.meta.dirname, '..'));
 const out = process.argv[2];
@@ -39,4 +39,57 @@ const old = readFileSync(demo, 'utf8');
 const filled = old.replace('data-version="0.1.0" data-test="" data-built=""', `data-version="${x}.${y}.${z}" data-test="${test === Infinity ? '' : test}" data-built="${newest.published_at}"`);
 if (filled === old) throw new Error('The demo has no place for the version.');
 writeFileSync(demo, filled);
-console.log(`${newest.tag_name}, ${links} links`);
+
+// ---- The guide --------------------------------------------------------------------
+// Each file in site/guide has only its text. This is their order.
+const parts = {
+  'Begin here': ['start', 'linux', 'windows', 'macos'],
+  'Use your machines': ['checkpoints', 'networks', 'usb', 'copies', 'disks', 'macs', 'keys'],
+  Help: ['problems', 'data', 'limits'],
+};
+const guide = join(out, 'guide');
+const around = readFileSync(join(guide, 'page.html'), 'utf8').replace(/<!-- What is around.*?-->\n/s, '');
+rmSync(join(guide, 'page.html'));
+const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;').trim();
+const one = (name, text, what) => { const m = what.exec(text); if (!m) throw new Error(`guide/${name}.html has no ${what}`); return m[1]; };
+const pages = new Map(['index', ...Object.values(parts).flat()].map((name) => {
+  const text = readFileSync(join(guide, `${name}.html`), 'utf8');
+  return [name, { text, title: plain(one(name, text, /<h1>(.*?)<\/h1>/)), about: one(name, text, /<p class="lead">(.*?)<\/p>/) }];
+}));
+for (const f of readdirSync(guide)) if (f.endsWith('.html') && !pages.has(f.slice(0, -5))) throw new Error(`guide/${f} is in no part of the guide.`);
+const order = [...pages.keys()].slice(1);
+const list = Object.entries(parts).map(([part, names]) => `<h2>${part}</h2>\n<dl>\n${names.map((n) => `<div><dt><a href="${n}.html">${pages.get(n).title}</a></dt><dd>${pages.get(n).about.replace(/<[^>]+>/g, '')}</dd></div>`).join('\n')}\n</dl>`).join('\n');
+for (const [name, p] of pages) {
+  const here = (n) => (n === name ? ' aria-current="page"' : '');
+  const beside = (n, label) => (n ? `<a href="${n}.html"><span>${label}</span><b>${pages.get(n).title}</b></a>` : '');
+  const i = order.indexOf(name);
+  const fill = {
+    title: name === 'index' ? 'Guide to Boxolotl' : `${p.title} - Boxolotl guide`,
+    about: plain(p.about),
+    file: name === 'index' ? '' : `${name}.html`,
+    source: `${name}.html`,
+    pages: `<a class="all" href="./"${here('index')}>All pages</a>\n${Object.entries(parts).map(([part, names]) => `<b>${part}</b>\n${names.map((n) => `<a href="${n}.html"${here(n)}>${pages.get(n).title}</a>`).join('\n')}`).join('\n')}`,
+    text: p.text.replace('<!-- pages -->', () => `<div class="list">\n${list}\n</div>`).trim(),
+    next: i < 0 ? '' : `<div class="next">${beside(order[i - 1], 'Before')}${beside(order[i + 1], 'Next')}</div>`,
+  };
+  writeFileSync(join(guide, `${name}.html`), around.replace(/\{(\w+)\}/g, (_, k) => { if (!(k in fill)) throw new Error(`{${k}}`); return fill[k]; }));
+}
+
+// A link that leads nowhere stops the website here, and not a visitor later.
+const look = ['index.html', 'demo/index.html', ...[...pages.keys()].map((n) => `guide/${n}.html`)];
+const ids = new Map();
+const broken = [];
+for (const from of look) {
+  for (const [, to] of readFileSync(join(out, from), 'utf8').matchAll(/(?:href|src|srcset)="([^"]*)"/g)) {
+    if (/^(https:|data:)/.test(to)) continue;
+    const [path, id] = to.split('#');
+    let file = path ? join(dirname(from), path) : from;
+    if (/[/\\]$|^\.$/.test(file)) file = join(file, 'index.html');
+    if (!existsSync(join(out, file))) { broken.push(`${from}: ${to}`); continue; }
+    if (!id) continue;
+    if (!ids.has(file)) ids.set(file, new Set([...readFileSync(join(out, file), 'utf8').matchAll(/ id="([^"]+)"/g)].map((m) => m[1])));
+    if (!ids.get(file).has(id)) broken.push(`${from}: ${to}`);
+  }
+}
+if (broken.length) throw new Error(`These links lead nowhere:\n${broken.join('\n')}`);
+console.log(`${newest.tag_name}, ${links} links, ${pages.size} pages in the guide`);

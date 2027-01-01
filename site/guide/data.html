@@ -1,0 +1,37 @@
+<h1>Your data</h1>
+<p class="lead">Where your machines are, how to back them up, how to take them to a new Mac, and how to remove Boxolotl.</p>
+
+<h2 id="where">Where everything is</h2>
+<p>In the Finder, choose <b>Go to Folder</b> in the Go menu and paste this:</p>
+<div class="command"><code>~/Library/Application Support/Boxolotl</code></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Folders"><table>
+  <tr><th scope="row">Virtual Machines</th><td>One item for each machine, like <code>Web.boxvm</code>, with its disks, checkpoints and settings. Templates are in a folder next to them.</td></tr>
+  <tr><th scope="row">Virtual Disks</th><td>Disks that you made on the Disks page.</td></tr>
+  <tr><th scope="row">Downloads</th><td>Ready-made systems, kept for the next machine. You can delete them.</td></tr>
+</table></div>
+<p>The overview of each machine shows its own folder. You can choose another folder for new machines in Settings, and <b>Move to another folder</b> in a machine's … menu moves an existing one. Do not use a folder that iCloud or another service keeps in sync.</p>
+
+<h2 id="backup">Back up a machine</h2>
+<div class="note"><p><b>Boxolotl is an early version.</b> Keep a copy of everything that matters to you outside your machines.</p></div>
+<ol>
+  <li>Shut the machine down. A copy of a disk in use can be damaged.</li>
+  <li>Choose <b>Export</b> in its … menu, and a folder on another drive. Checkpoints go along.</li>
+</ol>
+<p>To get it back, press <b>Import a machine</b> under the list, choose the folder that you exported to, and then <b>Import a copy</b>.</p>
+<p>Format an external drive as APFS in Disk Utility if you can. On exFAT, every disk takes its full size, even the empty part. FAT32 cannot hold files of more than 4 GB.</p>
+
+<h2 id="new">Go to a new Mac</h2>
+<p>Export your machines to an external drive, install Boxolotl on the new Mac, and import them there. Shut them down before, and do not only save them: saved memory belongs to the Mac that wrote it.</p>
+<p>If both Macs are in the same network, you can also <a href="macs.html#move">move a machine</a> directly. That has not been tried on real Macs yet.</p>
+
+<h2 id="delete">Delete a machine</h2>
+<p>Choose <b>Delete</b> in its … menu. The machine, its checkpoints and the disks in its folder go to the Trash. Until you empty it, nothing is lost.</p>
+
+<h2 id="uninstall">Remove Boxolotl</h2>
+<ol>
+  <li>Export the machines that you want to keep, and shut all of them down.</li>
+  <li>Turn off <b>Start machines at login</b> in Settings, and quit Boxolotl.</li>
+  <li>Move Boxolotl from Applications to the Trash. Your machines are still there, and come back if you install it again.</li>
+  <li>To delete everything, <b>with all machines</b>, also move the folder above to the Trash.</li>
+</ol>
+<p>Some small leftovers: the hidden folder <code>.boxolotl</code> in your home folder, and folders called <code>app.boxolotl</code> in <code>~/Library/Caches</code> and <code>~/Library/WebKit</code>. If you installed QEMU only for Boxolotl, <code>brew uninstall qemu</code> removes it.</p>

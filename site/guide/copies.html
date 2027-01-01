@@ -1,0 +1,27 @@
+<h1>Copies and templates</h1>
+<p class="lead">Set up a machine once, and make as many as you need from it.</p>
+
+<h2 id="which">Clone, template or export?</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Ways to copy a machine"><table>
+  <tr><th scope="row">Clone</th><td>One more machine like this one, right now.</td></tr>
+  <tr><th scope="row">Save as template</th><td>A start for new machines, now and later. <b>New</b> then has <b>Template</b> next to Linux, macOS and Windows.</td></tr>
+  <tr><th scope="row">Export</th><td>A complete copy in a folder of your choice, as a <a href="data.html#backup">backup</a> or for another Mac.</td></tr>
+</table></div>
+<p>All three are in the machine's … menu, and the machine has to be off. Clones and machines from a template take no extra space on your Mac's own disk until they change. Each one is independent: you can change or delete the others. Forwarded ports and discs in the drives stay with the original.</p>
+
+<h2 id="same">What the copies share</h2>
+<p>A copy has the same users, passwords and keys as the original. What else it shares depends on the system.</p>
+<h3>Ready-made Ubuntu and Fedora</h3>
+<p>Nothing to do. Each copy gets a host name and SSH keys of its own when it first starts.</p>
+<h3>Linux that you installed yourself</h3>
+<p>The copy keeps the host name and the SSH keys. Some systems, such as Ubuntu Server, would also ask for the same network address. Run this right before you shut the original down, and each copy makes a new id:</p>
+<div class="command"><code>sudo truncate -s 0 /etc/machine-id</code></div>
+<h3>Windows</h3>
+<p>Microsoft requires that Windows is <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-server/setup-upgrade-and-drivers/windows-installations-disk-duplication">prepared with Sysprep</a> first. That removes what makes this Windows unique, so take a checkpoint before. Then run this in Windows as an administrator:</p>
+<div class="command"><code>C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</code></div>
+<p>Save the template when Windows has shut down, and go back to the checkpoint to keep using the original. Each new machine asks Windows' first questions again and needs its own licence. <em>Not tried on a real Mac yet.</em></p>
+<h3>macOS</h3>
+<p>The copy also keeps the computer's name. <em>Not tried on a real Mac yet.</em></p>
+
+<h2 id="careful">Before you give one away</h2>
+<p>A template or an export holds everything that is on the machine's disk, including saved passwords and keys.</p>

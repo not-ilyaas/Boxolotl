@@ -1,0 +1,42 @@
+<h1>Linux</h1>
+<p class="lead">Take a ready-made Ubuntu or Fedora, or install any other system for ARM64 yourself.</p>
+
+<h2 id="ready">Ready-made Ubuntu and Fedora</h2>
+<p>Choose one under <b>System</b> in the New machine window. Boxolotl downloads the disk that its makers publish, checks it, and makes your user. There is no installation.</p>
+<p>These systems show text only. Sign in in the machine's window, or from Terminal with the address in the machine's overview:</p>
+<div class="command"><code>ssh anna@192.0.2.10</code></div>
+<p class="small">Put your user name and the machine's address there.</p>
+<p>If you choose an SSH key in the New machine window, SSH only accepts that key and not the password.</p>
+
+<h2 id="desktop">With a desktop</h2>
+<p>Turn on <b>With a desktop</b> for Ubuntu Desktop or Fedora Workstation. The machine downloads and installs it at its first start, which can take 10 to 30 minutes. Its window shows how far that is, and then it starts again and asks for your password.</p>
+<ul>
+  <li>It needs a network and a disk of 25 GB or more.</li>
+  <li>It runs well with 6 GB of memory (Fedora: 4 GB).</li>
+  <li>You can shut it down in between. It goes on at the next start.</li>
+</ul>
+<p>Copy and paste between your Mac and the desktop work right away.</p>
+
+<h2 id="other">Another Linux</h2>
+<ol>
+  <li>Download its installer for <b>ARM64</b>, also called <code>aarch64</code>. The usual one, <code>amd64</code> or <code>x86_64</code>, is for other processors, and Boxolotl refuses it.</li>
+  <li>In the New machine window, choose <b>Install it myself</b> under System, and then the file under <b>Installer</b>.</li>
+  <li>Create the machine, and install the system in its window.</li>
+</ol>
+
+<h2 id="agent">Two helpers worth having</h2>
+<p>Ready-made machines have the first one, and with a desktop also the second. In others, install them yourself.</p>
+<p>The <b>guest agent</b> tells Boxolotl the machine's address, and lets it shut the machine down cleanly and copy files into it:</p>
+<div class="command"><code>sudo apt install qemu-guest-agent</code></div>
+<p>With a desktop, <b>spice-vdagent</b> shares the clipboard. Start the machine again afterwards:</p>
+<div class="command"><code>sudo apt install spice-vdagent</code></div>
+<p class="small">These are for Debian and Ubuntu. Fedora has <code>dnf</code> in place of <code>apt</code>.</p>
+
+<h2 id="text">Small text, and copying from a text screen</h2>
+<p>The <b>View</b> menu of the machine's window has a zoom. A text-only Linux changes after you shut it down and start it again.</p>
+<p>A text screen has no clipboard. ⌘V types the text into the machine, and <b>Copy text from the screen</b> in the machine's … menu gets text out. That one needs the guest agent.</p>
+
+<h2 id="folders">Share a folder with your Mac</h2>
+<p>Shut the machine down, open its settings, and add the folder under <b>Shared folders</b>. Then, in the machine, with the name from there:</p>
+<div class="command"><code>sudo mkdir -p /mnt/share &amp;&amp; sudo mount -t virtiofs share /mnt/share</code></div>
+<p>The same page can turn on <b>Rosetta</b>, with which an ARM Linux can run programs made for Intel.</p>

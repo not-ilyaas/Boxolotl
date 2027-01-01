@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- What is around each page of the guide. scripts/site.mjs fills it in. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{about}">
+<link rel="canonical" href="https://boxolotl.thermozen.xyz/guide/{file}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{about}">
+<meta property="og:image" content="https://boxolotl.thermozen.xyz/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="../favicon.ico" sizes="32x32">
+<link rel="icon" href="../img/symbol.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../img/touch.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="guide.css">
+<script src="../copy.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+
+<header class="top">
+  <a class="logo" href="../" aria-label="Boxolotl">
+    <picture>
+      <source srcset="../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="../img/logo-light.svg" alt="" width="149" height="45">
+    </picture>
+  </a>
+  <nav aria-label="Main">
+    <a href="../demo/">Try it</a>
+    <a href="../#features">Features</a>
+    <a href="../#install">Install</a>
+    <a href="./" aria-current="true">Guide</a>
+    <a href="../#questions">Questions</a>
+    <a href="https://github.com/not-ilyaas/Boxolotl">GitHub</a>
+  </nav>
+</header>
+
+<div class="guide">
+<nav class="pages" aria-label="Guide">
+{pages}
+</nav>
+<main id="main">
+{text}
+{next}
+</main>
+</div>
+
+<footer>
+  <p><a href="problems.html">When something goes wrong</a> <a href="https://github.com/not-ilyaas/Boxolotl/edit/main/site/guide/{source}">Suggest a change to this page</a> <a href="../#install">Download</a></p>
+  <p>© 2026 not-ilyaas. Boxolotl is not connected to Microsoft or Apple. <span class="whole">Hyper-V</span> and Windows are trademarks of Microsoft, macOS is a trademark of Apple.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<h1>When something goes wrong</h1>
+<p class="lead">The usual problems and what helps, where the logs are, and how to tell us.</p>
+
+<h2 id="open">Boxolotl does not open</h2>
+<p>If macOS says that it cannot check the app or that it is damaged, it was copied by hand. Install it with the <a href="../#install">command in Terminal</a>, which signs it on your Mac.</p>
+
+<h2 id="off">A machine turns off right after the start</h2>
+<ul>
+  <li>Read the message on the machine's page, and the <b>Events</b> there.</li>
+  <li>If it starts from an installer, that has to be for <b>ARM64</b>. See <a href="linux.html#other">Linux</a>.</li>
+  <li>If your Mac is short of memory, give the machine less, or shut another one down.</li>
+  <li>Look at the <a href="#logs">log</a>. The last lines usually say why.</li>
+</ul>
+
+<h2 id="stop">A machine does not shut down</h2>
+<p><b>Shut down</b> only asks the system in the machine, and that can take a minute or refuse. Shut it down from its own menu. If it does not react at all, choose <b>Turn off</b> in the … menu. Unsaved work is lost then.</p>
+<p>If you see "Broken pipe" with Windows, install test version 31 or newer.</p>
+
+<h2 id="black">The screen stays black</h2>
+<p>Windows can stay black for a few minutes at its first start with <b>Large screen</b>. If it stays so, turn the machine off, and turn Large screen off in its settings under Screen and sound.</p>
+<p>If the window of a Windows machine does not work at all, choose <b>Open in Screen Sharing</b> in its … menu.</p>
+
+<h2 id="network">A machine has no internet</h2>
+<ul>
+  <li>In its settings under <b>Network</b>, the switch has to be Default Switch or an external one. Private and internal switches have no internet.</li>
+  <li>Windows has no network driver if it was installed without virtio-win.iso. Put that file in a DVD drive in the machine's settings, and in Windows, let Device Manager look for the driver on that disc.</li>
+  <li>On an external switch, a wrong VLAN keeps the machine from getting an address. Leave it empty if you do not know it.</li>
+</ul>
+
+<h2 id="server">Other devices do not reach a server in a machine</h2>
+<p>The machine's overview says what is wrong with a <a href="networks.html#ports">forwarded port</a>. If you did not allow the local network when macOS asked, do it in System Settings, under Privacy &amp; Security, Local Network.</p>
+
+<h2 id="clipboard">Copy and paste do not work</h2>
+<p>The clipboard is only shared while you use the machine's window. The line <b>Clipboard</b> in the machine's overview says what is missing. How to set it up: <a href="linux.html#agent">Linux</a>, <a href="windows.html#clipboard">Windows</a>, <a href="macos.html#clipboard">macOS</a>.</p>
+
+<h2 id="slow">A machine is very slow</h2>
+<p>Look at <b>Engine</b> in its overview. If it says Intel / AMD, your Mac emulates another processor, and that is always slow. Use the ARM version of the system. Otherwise, close what you do not need on your Mac: a machine is slow when your Mac is short of memory.</p>
+
+<h2 id="password">I forgot the password of a machine</h2>
+<p>Boxolotl does not keep it, so nobody can tell you. The user name of a ready-made machine is in its notes. Go back to a checkpoint from before you changed the password, or make a new machine.</p>
+
+<h2 id="logs">Where the logs are</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Logs"><table>
+  <tr><th scope="row">What happened</th><td>The <b>Events</b> page, or Events on a machine's own page.</td></tr>
+  <tr><th scope="row">A machine</th><td><code>worker.log</code> in its folder. The folder is at the bottom of the overview. In the Finder, right-click the machine and choose Show Package Contents.</td></tr>
+  <tr><th scope="row">A desktop that was not installed</th><td><code>/var/log/boxolotl-desktop.log</code> in the Linux machine</td></tr>
+  <tr><th scope="row">Clipboard in Windows</th><td><code>%LOCALAPPDATA%\Boxolotl\clipboard.log</code> in Windows</td></tr>
+  <tr><th scope="row">Screen in Windows</th><td><code>%LOCALAPPDATA%\Boxolotl\screen.log</code> in Windows</td></tr>
+  <tr><th scope="row">Clipboard in macOS</th><td><code>~/Library/Logs/Boxolotl Clipboard.log</code> in the virtual Mac</td></tr>
+</table></div>
+
+<h2 id="tell">Tell us</h2>
+<picture>
+  <source srcset="img/about-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="img/about-light.webp" width="680" height="357" loading="lazy" alt="About Boxolotl at the bottom of Settings, with the version and the buttons Check for a new version and Copy these details.">
+</picture>
+<ol>
+  <li>See whether you have the newest version: <b>Check for a new version</b> at the bottom of Settings.</li>
+  <li>Press <b>Copy these details</b> next to it.</li>
+  <li><a href="https://github.com/not-ilyaas/Boxolotl/issues/new/choose">Write to us on GitHub</a>: what you did, what you expected, and what came instead. Paste the details. A screenshot helps.</li>
+</ol>
+<p>Look through a log before you send it. Everybody can read what you write there, and a log can hold names of machines, files and folders, and addresses in your network.</p>
+<p>If you found a way to attack Boxolotl, please <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/SECURITY.md">report it privately</a>.</p>

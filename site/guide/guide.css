@@ -1,0 +1,56 @@
+/* The pages of the guide. Everything else comes from ../style.css. */
+.top nav [aria-current] { color: var(--ink); }
+.guide { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 72px; width: min(1120px, 100% - 48px); margin: 36px auto 0; }
+.guide main { max-width: 720px; }
+
+.pages { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; font-size: .97rem; }
+.pages b { display: block; margin: 22px 0 6px; color: var(--soft); font-size: .88rem; font-weight: 400; }
+.pages b:first-child { margin-top: 6px; }
+.pages a { display: block; margin-left: -12px; padding: 5px 12px; border-radius: 8px; text-decoration: none; }
+.pages a:hover { background: var(--well); }
+.pages a[aria-current] { background: var(--well); font-weight: 600; }
+
+.guide h1 { font-size: clamp(2rem, 4vw, 2.75rem); }
+.guide h2 { margin-top: 52px; font-size: 1.5rem; }
+.guide h3 { margin-top: 28px; font: 700 1.1rem/1.3 var(--round); }
+.guide main > p, .guide main > ul, .guide main > ol, .guide main > picture, .guide main > pre, .guide main > .command { margin-top: 16px; }
+.guide .lead { margin-top: 16px; font-size: 1.18rem; }
+.guide ul, .guide ol { padding-left: 1.35em; max-width: 62ch; }
+.guide li + li { margin-top: 9px; }
+.guide li::marker { color: var(--soft); }
+.guide li .command { margin-block: 10px; }
+.guide picture { width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.guide main > picture { margin-block: 26px; }
+.guide .scroll { margin-block: 20px 0; }
+.guide th[scope=row] { width: 27%; }
+.guide kbd { font: inherit; }
+.guide em { font-style: normal; text-decoration: underline dotted; text-underline-offset: 3px; }
+.guide pre { overflow-x: auto; padding: 16px 20px; border-radius: 14px; background: var(--well); font-size: .95rem; line-height: 1.7; }
+.note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line); border-left: 4px solid #f4597b; border-radius: 10px; }
+
+.list { margin-top: 44px; }
+.list h2 { margin-top: 40px; }
+.list dl { margin-top: 10px; }
+.list div { padding-block: 14px; border-bottom: 1px solid var(--line); }
+.list dt { font-weight: 600; }
+.list dd { margin: 2px 0 0; color: var(--soft); max-width: 62ch; }
+
+.next { display: flex; justify-content: space-between; gap: 24px; margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--line); }
+.next a { text-decoration: none; }
+.next a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.next span { display: block; color: var(--soft); font-size: .88rem; }
+.next a:last-child { margin-left: auto; text-align: right; }
+
+/* The first page lists them all, so smaller screens only have a link to it. */
+@media (max-width: 860px) {
+  .guide { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 12px; }
+  .guide main { max-width: none; }
+  .pages { position: static; }
+  .pages > :not(.all) { display: none; }
+  .pages .all { width: fit-content; margin-left: 0; padding-inline: 0; color: var(--soft); }
+  .pages .all[aria-current] { display: none; }
+  .pages .all::before { content: "← "; }
+}
+@media (max-width: 640px) {
+  .guide th[scope=row] { width: auto; }
+}

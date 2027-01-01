@@ -1,0 +1,30 @@
+<h1>Networks</h1>
+<p class="lead">A switch connects machines with each other, with your Mac and with the internet. New machines are on Default Switch, which is right for most.</p>
+
+<h2 id="kinds">Which kind of switch?</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Kinds of switches"><table>
+  <thead><tr><th>Kind</th><th>Use it when</th></tr></thead>
+  <tr><th scope="row">NAT</th><td>The machine needs the internet, and only your Mac needs to reach it. Default Switch is one.</td></tr>
+  <tr><th scope="row">External</th><td>The machine should be in your network like a real computer, with an address from your router. Needs macOS 26 or newer.</td></tr>
+  <tr><th scope="row">Internal</th><td>Your Mac and the machines should reach each other, and nobody else. Needs macOS 26 or newer. <em>Not tried on a real Mac yet.</em></td></tr>
+  <tr><th scope="row">Private</th><td>Only the machines should reach each other, for example to test something that must not get out.</td></tr>
+</table></div>
+<p>Make one with <b>New switch</b> on the Switches page. Then shut the machine down, and choose it in the machine's settings under <b>Network</b>.</p>
+
+<h2 id="ports">Reach a server in a machine from other devices</h2>
+<p>A machine on Default Switch has an address that only your Mac knows. A forwarded port makes its server reachable for your phone, too.</p>
+<ol>
+  <li>Open the machine's settings, choose <b>Network</b>, and press <b>Forward a port</b>. You can do this while it runs.</li>
+  <li>For a web server, lead port 8080 of this Mac to port 80 in the machine.</li>
+  <li>Save. The machine's overview shows the address for your Mac and the one for other devices.</li>
+</ol>
+<picture>
+  <source srcset="img/ports-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="img/ports-light.webp" width="800" height="620" loading="lazy" alt="The Network page in a machine's settings, with port 8080 of this Mac leading to port 80 in the machine.">
+</picture>
+<p>Choose <b>Only this Mac</b> under Who can use it to keep other devices out. macOS may ask whether Boxolotl may find devices on local networks. Allow it, because your machine is on such a network. If your Mac's firewall is on, macOS may also ask about incoming connections.</p>
+<p>If the overview says that the machine's firewall blocks the port, allow it in the machine. In Fedora, for port 8000:</p>
+<div class="command"><code>sudo firewall-cmd --permanent --add-port=8000/tcp &amp;&amp; sudo firewall-cmd --reload</code></div>
+
+<h2 id="vlan">VLANs, limits and guards</h2>
+<p>On every kind of switch except NAT, an adapter can have a VLAN, a limit in Mbps and the guards that you know from Hyper-V. Machines with different VLANs do not see each other. On an external switch, the devices in your network have to know the VLAN too. All of this can change while the machine runs.</p>

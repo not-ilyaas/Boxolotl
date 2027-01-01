@@ -443,7 +443,7 @@ a row.
 - [x] A copied screenshot goes to Windows and can be pasted in Paint (2026-12-31, test 22). It was there
       all the time: ⌘V only typed text, and the Explorer only pastes files
 - [x] Pictures go both ways between the Mac and Windows (2026-12-31, test 23)
-- [ ] A picture from the Mac can be pasted on Windows' desktop, where it becomes a file
+- [x] A picture from the Mac can be pasted on Windows' desktop, where it becomes a file (seen on 2027-01-01)
 - [ ] A picture that macOS offers as HEIC only, as with HDR, goes over
 - [x] Windows shows its screen in Boxolotl's own window (2026-12-31, test 20)
 - [x] Clicks, dragging, scrolling, keys and full screen work there (2026-12-31, test 21). In test 20 no
@@ -474,7 +474,9 @@ a row.
 - [x] A USB stick goes to a Linux machine with Apple's engine, which reads and writes it, and comes back
       to the Mac after Disconnect (2027-01-01, Debian 13)
 - [x] It also comes back when the machine is shut down without Disconnect (2027-01-01)
-- [ ] Windows in QEMU takes a USB stick too, and shuts down afterwards (failed with test 30 on 2027-01-01)
+- [x] Windows in QEMU takes a USB stick too, shows it in Explorer and ejects it (2027-01-01, test 31. It failed
+      with test 30)
+- [x] After that, the stick can be disconnected, and Windows shuts down (2027-01-01, test 31)
 - [ ] macOS asks for the password once, with the names of the drive and the machine (test 29)
 - [ ] A stick that is pulled out is gone from the overview within half a minute (test 29)
 - [x] An older Linux machine keeps its network after USB drives were turned on (2027-01-01, Debian 13)

@@ -1,0 +1,30 @@
+<h1>Keyboard and Terminal</h1>
+<p class="lead">Shortcuts for Boxolotl's window, and the <code>boxolotl</code> command for everything else.</p>
+
+<h2 id="keys">Shortcuts</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Shortcuts"><table>
+  <tr><th scope="row"><kbd>⌘K</kbd></th><td>Type what you want to do, like "start web"</td></tr>
+  <tr><th scope="row"><kbd>⌘N</kbd></th><td>New machine</td></tr>
+  <tr><th scope="row"><kbd>⌘F</kbd></th><td>Find a machine</td></tr>
+  <tr><th scope="row"><kbd>⌘I</kbd></th><td>Settings of the chosen machine</td></tr>
+  <tr><th scope="row"><kbd>⌘,</kbd></th><td>Settings of Boxolotl</td></tr>
+  <tr><th scope="row"><kbd>⌘1</kbd> to <kbd>⌘6</kbd></th><td>The pages on the left, from Machines to Settings</td></tr>
+  <tr><th scope="row"><kbd>Return</kbd></th><td>Start the chosen machine, or open its screen</td></tr>
+</table></div>
+<p>Hold ⌘ or ⇧ and click to choose several machines, and start or shut them down together.</p>
+<p>To send shortcuts like ⌘Tab to a machine and not to your Mac, turn on <b>Send shortcuts like ⌘Tab to the guest</b> in Settings. With Windows, macOS keeps some for itself.</p>
+
+<h2 id="command">The command</h2>
+<p>Run this once in Terminal, so that it finds the command:</p>
+<div class="command"><code>sudo ln -s /Applications/Boxolotl.app/Contents/MacOS/boxolotl /usr/local/bin/boxolotl</code></div>
+<p class="small">If Terminal says that there is no such folder, run <code>sudo mkdir -p /usr/local/bin</code> first.</p>
+<p>Some examples:</p>
+<pre tabindex="0"><code>boxolotl list
+boxolotl new Web --ready ubuntu --user anna
+boxolotl start web
+boxolotl checkpoint web "Before the update"
+boxolotl shutdown web
+boxolotl apply web "Before the update"
+boxolotl forward web 8080:80
+boxolotl export web ~/Backups</code></pre>
+<p><code>boxolotl --help</code> lists everything. Commands that delete or replace something ask first. In scripts, add <code>--yes</code>, and <code>--json</code> for an answer that programs can read.</p>

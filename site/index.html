@@ -35,6 +35,7 @@
     <a href="demo/" data-try>Try it</a>
     <a href="#features">Features</a>
     <a href="#install">Install</a>
+    <a href="guide/">Guide</a>
     <a href="#questions">Questions</a>
     <a href="https://github.com/not-ilyaas/Boxolotl">GitHub</a>
   </nav>
@@ -129,7 +130,7 @@
       <tr><th scope="row">Enhanced session</th><td>A shared clipboard with Linux desktops, Windows and macOS, sound, and a screen that follows its window</td></tr>
       <tr><th scope="row">Quick Create</th><td>Ready-made Ubuntu and Fedora, with your own user. Or make a template from one of your machines</td></tr>
       <tr><th scope="row">Automatic stop action</th><td>Restart your Mac: Linux machines are saved first and go on afterwards</td></tr>
-      <tr><th scope="row">Pass-through disks</th><td>USB sticks and drives for a running Linux machine. Windows is being fixed</td></tr>
+      <tr><th scope="row">Pass-through disks</th><td>USB sticks and drives for a running Linux or Windows machine</td></tr>
       <tr class="part"><th colspan="2" scope="rowgroup">Written, not tried on a Mac yet</th></tr>
       <tr><th scope="row">Import</th><td>Machines exported from Hyper-V, with their settings and disks</td></tr>
       <tr><th scope="row">Replica and moving</th><td>To another Mac, over SSH</td></tr>
@@ -151,7 +152,7 @@
       <div class="command"><code>bash ~/Downloads/Boxolotl/install.sh</code><button type="button" class="button" hidden>Copy</button></div></li>
   </ol>
   <p>Why Terminal? macOS only lets signed programs run virtual machines, and Boxolotl has no paid Apple signature yet. The script copies the app to Applications and signs it on your own Mac. You can <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/scripts/cross/install.sh">read it</a> first.</p>
-  <p>For Windows you also need QEMU: with <a href="https://brew.sh">Homebrew</a>, run <code class="whole">brew install qemu</code>. The <a href="https://github.com/not-ilyaas/Boxolotl#windows-11">steps for Windows 11</a> are on GitHub.</p>
+  <p>For Windows you also need QEMU: with <a href="https://brew.sh">Homebrew</a>, run <code class="whole">brew install qemu</code>. The guide has the <a href="guide/windows.html">steps for Windows 11</a>, and shows the <a href="guide/start.html">first steps</a> with a new machine.</p>
 </section>
 
 <section id="questions">
@@ -173,12 +174,12 @@
   <details><summary>How is it made?</summary>
     <p>With a lot of help from AI. Claude Code writes most of the code. The maintainer decides what gets built and tries it on a real Mac, and automatic tests check every change.</p></details>
   <details><summary>Something does not work. What now?</summary>
-    <p><a href="https://github.com/not-ilyaas/Boxolotl/issues/new/choose">Tell us on GitHub</a>. In Boxolotl's settings, "Copy these details" gives you what we need to know about your Mac.</p></details>
+    <p>The guide has the <a href="guide/problems.html">usual problems</a> and what helps. If yours is not there, <a href="guide/problems.html#tell">tell us</a>.</p></details>
 </section>
 </main>
 
 <footer>
-  <p><a href="https://github.com/not-ilyaas/Boxolotl/releases">All versions</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/docs/PLAN.md">Development plan</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/SECURITY.md">Report a weakness</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/LICENSE">Apache License 2.0</a></p>
+  <p><a href="guide/">Guide</a> <a href="https://github.com/not-ilyaas/Boxolotl/releases">All versions</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/docs/PLAN.md">Development plan</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/SECURITY.md">Report a weakness</a> <a href="https://github.com/not-ilyaas/Boxolotl/blob/main/LICENSE">Apache License 2.0</a></p>
   <p>© 2026 not-ilyaas. Boxolotl is not connected to Microsoft or Apple. <span class="whole">Hyper-V</span> and Windows are trademarks of Microsoft, macOS is a trademark of Apple.</p>
 </footer>
 </body>
