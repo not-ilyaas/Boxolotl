@@ -18,6 +18,7 @@ use std::os::{
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
+use uuid::uuid;
 
 /// A QEMU installation, usually from Homebrew.
 #[derive(Debug, Clone)]
@@ -53,10 +54,11 @@ impl Install {
     }
 
     pub fn firmware(&self, arch: GuestArch, secure: bool) -> Result<Firmware> {
-        // QEMU 11.2 renamed ARM's template and left out the one for PCs.
+        // QEMU 11.2 renamed ARM's template and left out the one for PCs, which
+        // is made here for every version.
         let (code, templates) = match (arch, secure) {
-            (GuestArch::X86_64, true) => ("edk2-x86_64-secure-code.fd", &["edk2-i386-vars.fd"][..]),
-            (GuestArch::X86_64, false) => ("edk2-x86_64-code.fd", &["edk2-i386-vars.fd"][..]),
+            (GuestArch::X86_64, true) => ("edk2-x86_64-secure-code.fd", &[][..]),
+            (GuestArch::X86_64, false) => ("edk2-x86_64-code.fd", &[][..]),
             (GuestArch::Arm64, false) => ("edk2-aarch64-code.fd", &["edk2-aarch64-vars.fd", "edk2-arm-vars.fd"][..]),
             (GuestArch::Arm64, true) => {
                 return Err(Error::unsupported(
@@ -66,7 +68,6 @@ impl Install {
         };
         let code = self.share.join(code);
         let template = templates.iter().map(|t| self.share.join(t)).find(|t| t.is_file());
-        // Only the firmware for PCs prepares an empty store by itself.
         if !code.is_file() || (template.is_none() && arch == GuestArch::Arm64) {
             return Err(Error::not_found(format!(
                 "QEMU's firmware is missing from {}. Run \"brew reinstall qemu\" in Terminal.",
@@ -81,12 +82,17 @@ impl Install {
 #[derive(Debug)]
 pub struct Firmware {
     pub code: PathBuf,
+    /// An empty store of variables, for ARM.
     template: Option<PathBuf>,
 }
 
 impl Firmware {
-    /// Makes the file where one machine's firmware keeps its variables.
-    pub fn make_variables(&self, to: &Path) -> Result<()> {
+    /// Makes the file where one machine's firmware keeps its variables, unless
+    /// it has a good one.
+    pub fn prepare_variables(&self, to: &Path) -> Result<()> {
+        if to.is_file() && (self.template.is_some() || !is_blank(&std::fs::read(to)?)) {
+            return Ok(());
+        }
         // A stop halfway must not leave a file that looks finished.
         let new = to.with_extension("new");
         if let Some(t) = &self.template {
@@ -96,13 +102,65 @@ impl Firmware {
             // firmware expects its variables at the start of a full 2 or 4 MB.
             let code = std::fs::metadata(&self.code)?.len();
             let room = code.next_power_of_two() - code;
-            if room == 0 || room > 1 << 20 || !room.is_multiple_of(4096) {
+            if room != 0x2_0000 && room != 0x8_4000 {
                 return Err(Error::unsupported(format!("{} has an unknown size.", self.code.display())));
             }
-            std::fs::write(&new, vec![0xFF; room as usize])?;
+            std::fs::write(&new, empty_variables(room as usize))?;
         }
         Ok(std::fs::rename(&new, to)?)
     }
+}
+
+/// The header in front of the store of variables.
+const VOLUME_HEADER: usize = 0x48;
+
+/// Where the variables of a PC's firmware end. The second half of the file is
+/// for rewriting the first, which ends with 4 KB each for a log and for notes
+/// about such a rewrite.
+fn variables_end(file: usize) -> usize {
+    (file / 2).saturating_sub(0x2000)
+}
+
+/// Versions before 0.2.0 made a file without any header. The firmware adds only
+/// the first one and then stops for good, so nothing was ever stored in it.
+fn is_blank(file: &[u8]) -> bool {
+    file.get(VOLUME_HEADER..variables_end(file.len())).is_some_and(|b| b.iter().all(|b| *b == 0xFF))
+}
+
+/// What the firmware for PCs wants to find at its first start: three headers,
+/// and nothing else. They are described in the specification of UEFI's Platform
+/// Initialization, and in EDK II's VariableFormat.h and WorkingBlockHeader.h.
+fn empty_variables(size: usize) -> Vec<u8> {
+    let end = variables_end(size);
+    let mut b = vec![0xFF; size];
+    let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
+
+    let mut volume = [0; VOLUME_HEADER];
+    volume[0x10..0x20].copy_from_slice(&uuid!("fff12b8d-7696-4c8b-a985-2747075b4f50").to_bytes_le());
+    volume[0x20..0x28].copy_from_slice(&(size as u64).to_le_bytes());
+    volume[0x28..0x2C].copy_from_slice(b"_FVH");
+    // It can be read and written, and an erased bit is a 1.
+    volume[0x2C..0x30].copy_from_slice(&0x0004_FEFF_u32.to_le_bytes());
+    volume[0x30..0x32].copy_from_slice(&(VOLUME_HEADER as u16).to_le_bytes());
+    volume[0x37] = 2;
+    volume[0x38..0x3C].copy_from_slice(&(size as u32 / 4096).to_le_bytes());
+    volume[0x3C..0x40].copy_from_slice(&4096_u32.to_le_bytes());
+    let sum = volume.chunks(2).fold(0_u16, |n, w| n.wrapping_add(u16::from_le_bytes([w[0], w[1]])));
+    volume[0x32..0x34].copy_from_slice(&sum.wrapping_neg().to_le_bytes());
+    put(0, &volume);
+
+    put(VOLUME_HEADER, &uuid!("aaf32c78-947b-439a-a180-2e144ec37792").to_bytes_le());
+    put(VOLUME_HEADER + 0x10, &((end - VOLUME_HEADER) as u32).to_le_bytes());
+    // Formatted and healthy.
+    put(VOLUME_HEADER + 0x14, &[0x5A, 0xFE, 0, 0, 0, 0, 0, 0]);
+
+    let notes = end + 0x1000;
+    put(notes, &uuid!("9e58292b-7c68-497d-a0ce-6500fd9f1b95").to_bytes_le());
+    // The checksum of this header, which is the same for every size.
+    put(notes + 0x10, &0x642C_AF2C_u32.to_le_bytes());
+    put(notes + 0x14, &[0xFE]);
+    put(notes + 0x18, &0xFE0_u64.to_le_bytes());
+    b
 }
 
 /// The sockets and values the worker chose for this run.
@@ -488,6 +546,7 @@ impl Qmp<UnixStream> {
 mod tests {
     use super::*;
     use crate::model::*;
+    use sha2::{Digest, Sha256};
 
     fn build(change: impl FnOnce(&mut VmConfig, &VmDir), nets: &[Net], uefi: bool) -> String {
         use std::sync::atomic::{AtomicU32, Ordering};
@@ -667,7 +726,8 @@ mod tests {
         let put = |name: &str, size: usize| std::fs::write(share.join(name), vec![7; size]).unwrap();
         let vars = share.join("efi-vars.fd");
         let made = |f: Firmware| {
-            f.make_variables(&vars).unwrap();
+            let _ = std::fs::remove_file(&vars);
+            f.prepare_variables(&vars).unwrap();
             std::fs::read(&vars).unwrap()
         };
 
@@ -681,9 +741,47 @@ mod tests {
 
         // The sizes of the firmware for PCs: 4 MB, of which 528 KB are variables.
         put("edk2-x86_64-code.fd", 0x37_C000);
-        assert_eq!(made(q.firmware(GuestArch::X86_64, false).unwrap()), vec![0xFF; 0x8_4000], "since 11.2");
-        put("edk2-i386-vars.fd", 30);
-        assert_eq!(made(q.firmware(GuestArch::X86_64, false).unwrap()), vec![7; 30], "before 11.2");
+        let pc = || q.firmware(GuestArch::X86_64, false).unwrap();
+        let good = made(pc());
+        assert_eq!(good.len(), 0x8_4000);
+
+        // The firmware adds its first header to a file without any, and stops.
+        let mut blank = vec![0xFF; 0x8_4000];
+        for headers in [0, VOLUME_HEADER] {
+            blank[..headers].copy_from_slice(&good[..headers]);
+            std::fs::write(&vars, &blank).unwrap();
+            pc().prepare_variables(&vars).unwrap();
+            assert!(std::fs::read(&vars).unwrap() == good, "{headers}");
+        }
+        // What a machine has stored stays.
+        let mut used = good;
+        used[0x64] = 0xAA;
+        std::fs::write(&vars, &used).unwrap();
+        pc().prepare_variables(&vars).unwrap();
+        assert!(std::fs::read(&vars).unwrap() == used);
+
+        put("edk2-x86_64-code.fd", 0x37_D000);
+        std::fs::remove_file(&vars).unwrap();
+        assert!(pc().prepare_variables(&vars).unwrap_err().message.contains("unknown size"));
         std::fs::remove_dir_all(&share).unwrap();
+    }
+
+    /// Compared with the file that came with QEMU up to 11.1.
+    #[test]
+    fn an_empty_store_has_what_the_firmware_checks() {
+        let word = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+        // The size, the firmware's checksum, and the length of the variables.
+        for (size, sum, length) in [(0x2_0000, 0xF919, 0xDFB8), (0x8_4000, 0xB8AF, 0x3_FFB8)] {
+            let b = empty_variables(size);
+            assert_eq!((b.len(), word(&b, 0x20) as usize), (size, size));
+            assert_eq!(word(&b, 0x30), sum << 16 | 0x48);
+            assert_eq!(word(&b, 0x58), length);
+            let notes = length as usize + 0x1048;
+            assert_eq!((word(&b, notes), word(&b, notes + 0x14)), (0x9E58_292B, 0xFFFF_FFFE));
+            assert!(b[0x64..notes].iter().chain(&b[notes + 0x20..]).all(|b| *b == 0xFF));
+            assert!(!is_blank(&b));
+        }
+        let sum: String = Sha256::digest(empty_variables(0x8_4000)).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(sum, "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e", "edk2-i386-vars.fd");
     }
 }

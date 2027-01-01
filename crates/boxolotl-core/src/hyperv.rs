@@ -464,6 +464,8 @@ pub fn inspect(path: &Path, hints: Hints) -> Result<Found> {
     if security.secure_boot && arch == GuestArch::Arm64 {
         security.secure_boot = false;
         issues.push("Secure Boot is turned off, because ARM guests cannot use it here.".into());
+    } else if security.secure_boot {
+        issues.push("Secure Boot is on, but QEMU's firmware has no keys, so it does not check what starts.".into());
     }
     let engine = if arch == GuestArch::host() && guest == GuestOs::Linux && !bios && security == Security::default() {
         EngineKind::Apple

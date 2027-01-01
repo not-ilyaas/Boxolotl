@@ -49,7 +49,7 @@ real hardware, see [PLAN.md](PLAN.md).
 | Storage limits (QoS) | Partly | QEMU only. A maximum, no reserved minimum |
 | Shared drives | No | Clusters need disk reservations that neither engine has |
 | Fibre Channel | No | |
-| Secure Boot, TPM | Partly | QEMU. No Secure Boot for ARM guests |
+| Secure Boot, TPM | Partly | QEMU. No Secure Boot for ARM guests. On Intel, its firmware has no keys, so it does not check what starts |
 | Shielded machines | No | |
 | Network adapters, legacy adapter, MAC address | Yes | |
 | VLAN, bandwidth limit, MAC spoofing, DHCP guard, router guard, protected network, port mirroring | Yes | On every switch except NAT, and while the machine runs |

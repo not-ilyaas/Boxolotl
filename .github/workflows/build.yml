@@ -38,6 +38,7 @@ jobs:
       - name: Start a real QEMU
         if: ${{ !cancelled() }}
         run: |
+          brew update --quiet # GitHub's own list is older than what people get.
           brew install --quiet qemu
           export BOXOLOTL_REAL_QEMU="$(brew --prefix)/bin/qemu-system-aarch64"
           "$BOXOLOTL_REAL_QEMU" --version

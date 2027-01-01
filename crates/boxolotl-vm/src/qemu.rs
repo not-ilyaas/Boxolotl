@@ -332,9 +332,7 @@ impl Qemu {
         } else {
             let firmware = self.install.firmware(c.arch, c.security.secure_boot)?;
             let vars = self.dir.firmware().join("efi-vars.fd");
-            if !vars.is_file() {
-                firmware.make_variables(&vars)?;
-            }
+            firmware.prepare_variables(&vars)?;
             Some((firmware.code, vars))
         };
         let nets = self.plug()?;
@@ -1242,7 +1240,8 @@ mod tests {
             let vars = place.0.join("vars");
             let firmware = (c.boot != Boot::Bios).then(|| install.firmware(c.arch, c.security.secure_boot).unwrap());
             if let Some(f) = &firmware {
-                f.make_variables(&vars).unwrap();
+                let _ = std::fs::remove_file(&vars);
+                f.prepare_variables(&vars).unwrap();
             }
             let [qmp, agent, clipboard, serial] = ["q", "a", "c", "s"].map(|s| place.0.join(s));
             let args = qemu::arguments(
@@ -1296,6 +1295,86 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         assert!(std::fs::read_to_string(printed).unwrap().starts_with("before"));
+    }
+
+    /// The firmware stops for good, without a word on the screen, when it does
+    /// not like the file with its variables.
+    #[test]
+    #[ignore = "needs a real QEMU in BOXOLOTL_REAL_QEMU, which GitHub's Mac has"]
+    fn a_real_qemu_gets_through_the_firmware_on_intel() {
+        let program = PathBuf::from(std::env::var("BOXOLOTL_REAL_QEMU").expect("the path of qemu-system-aarch64"));
+        let install = Install::find(program.parent()).unwrap();
+        // The last one has the empty file that versions before 0.2.0 made.
+        let places: Vec<_> = [("plain", false, false), ("secure", true, false), ("blank", true, true)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (name, secure, blank))| {
+                let place = Place::new(name);
+                let c = place.config(|c| {
+                    c.guest = GuestOs::Linux;
+                    c.arch = GuestArch::X86_64;
+                    c.security.skip_windows_check = false;
+                    c.security.secure_boot = secure;
+                    c.processor.count = 2;
+                    c.memory.startup_mib = 1024;
+                });
+                let (vars, firmware) = (place.0.join("vars"), install.firmware(c.arch, secure).unwrap());
+                if blank {
+                    std::fs::write(&vars, vec![0xFF; 0x8_4000]).unwrap();
+                }
+                firmware.prepare_variables(&vars).unwrap();
+                let [qmp, agent, log, said] = ["q", "a", "log", "said"].map(|s| place.0.join(s));
+                // Away from each other, and from the other test.
+                let first = 2000 + 300 * i as u16;
+                let args = qemu::arguments(
+                    &c,
+                    &VmDir(place.0.join("vm")),
+                    &Runtime {
+                        firmware: Some((&firmware.code, &vars)),
+                        qmp: &qmp,
+                        agent: &agent,
+                        clipboard: None,
+                        serial: None,
+                        tpm: None,
+                        setup_disc: None,
+                        vnc_display: (first..).find(|n| TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok()).unwrap(),
+                        accelerated: false,
+                        nets: &[],
+                    },
+                )
+                .unwrap();
+                let out = File::create(&said).unwrap();
+                let child = Command::new(install.program(c.arch))
+                    .args(args)
+                    .arg("-chardev")
+                    .arg(format!("file,id=firmware,path={}", log.display()))
+                    .args(["-device", "isa-debugcon,iobase=0x402,chardev=firmware"])
+                    .stdin(Stdio::null())
+                    .stdout(out.try_clone().unwrap())
+                    .stderr(out)
+                    .spawn()
+                    .unwrap();
+                (name, place, child)
+            })
+            .collect();
+        let read = |p: &Place, name: &str| String::from_utf8_lossy(&std::fs::read(p.0.join(name)).unwrap_or_default()).into_owned();
+        // This is where it looks for a system to start.
+        let good = |p: &Place| read(p, "log").contains("[Bds]");
+        wait_until(Duration::from_secs(240), || {
+            places.iter().all(|(_, p, _)| good(p) || read(p, "log").contains("ASSERT "))
+        });
+        let mut wrong = Vec::new();
+        for (name, place, mut child) in places {
+            let _ = child.kill();
+            let _ = child.wait();
+            let log = read(&place, "log");
+            eprintln!("{name}: {} lines from the firmware", log.lines().count());
+            if !good(&place) {
+                let last: Vec<_> = log.lines().rev().take(5).collect();
+                wrong.push(format!("{name}: {last:#?} {}", read(&place, "said")));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

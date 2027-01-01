@@ -182,7 +182,7 @@ const views = {
     const missing = !q || i.preview ? null : arm && !i.arm_tpm ? 'This version of QEMU has no TPM that works for ARM machines.' : !i.tpm ? 'Needs swtpm: brew install swtpm' : null;
     return [
       hasBios(c) ? h('p', { class: 'quiet' }, 'Secure Boot and the TPM need UEFI. This machine has a BIOS.') : !q && h('p', { class: 'quiet' }, 'Apple\'s engine has no Secure Boot or TPM for guests. Machines with the QEMU engine do.'),
-      u.toggle('Secure Boot', c.security.secure_boot, (x) => { c.security.secure_boot = x; }, { disabled: off || !q || arm, hint: arm ? 'QEMU has no Secure Boot firmware for ARM guests.' : null }),
+      u.toggle('Secure Boot', c.security.secure_boot, (x) => { c.security.secure_boot = x; }, { disabled: off || !q || arm, hint: arm ? 'QEMU has no Secure Boot firmware for ARM guests.' : q ? 'The system sees firmware with Secure Boot. It has no keys yet, so it does not check what starts.' : null }),
       u.toggle('Virtual TPM', c.security.tpm, (x) => { c.security.tpm = x; }, { disabled: off || !q || (!!missing && !c.security.tpm), hint: missing }),
       c.guest === 'windows' && q && u.toggle('Skip Windows 11\u2019s hardware check', c.security.skip_windows_check, (x) => { c.security.skip_windows_check = x; }, { disabled: off, hint: 'For installing Windows 11 without a TPM or Secure Boot, which Microsoft does not support. You can turn it off once Windows is installed.' }),
     ];
