@@ -909,7 +909,7 @@ mod tests {
             Self(root)
         }
 
-        fn engine(&self, change: impl FnOnce(&mut VmConfig)) -> Qemu {
+        fn config(&self, change: impl FnOnce(&mut VmConfig)) -> VmConfig {
             let mut c: VmConfig = serde_json::from_value(json!({
                 "version": 1, "id": uuid::Uuid::new_v4(), "name": "W", "created_ms": 1, "guest": "windows",
                 "engine": "qemu", "arch": "arm64", "boot": {"kind": "efi"},
@@ -922,6 +922,11 @@ mod tests {
             c.security.skip_windows_check = true;
             change(&mut c);
             c.validate().unwrap();
+            c
+        }
+
+        fn engine(&self, change: impl FnOnce(&mut VmConfig)) -> Qemu {
+            let c = self.config(change);
             let paths = Paths::at(self.0.join("data"));
             std::fs::create_dir_all(paths.run_dir()).unwrap();
             let settings = paths.settings_file();
@@ -966,7 +971,9 @@ mod tests {
             l.local_addr().unwrap().port()
         };
         let rule = |mac_port, port| Forward { protocol: Protocol::Tcp, mac_port, port, local_only: true };
-        q.forward(1, &rule(free, 22), true).unwrap().unwrap();
+        // A program that another test starts right now holds on to the port for a
+        // moment, like to everything else that is open here.
+        assert!(wait_until(Duration::from_secs(5), || q.forward(1, &rule(free, 22), true).unwrap().is_ok()));
         q.forward(1, &rule(free, 22), false).unwrap().unwrap();
         let used = taken.local_addr().unwrap().port();
         assert_eq!(q.forward(0, &rule(used, 22), true).unwrap().unwrap_err().code, "port_in_use");
@@ -1103,7 +1110,7 @@ mod tests {
         // The machine itself never runs.
         let mut child = Command::new(program)
             .args(["-M", "virt,accel=tcg", "-cpu", "cortex-a72", "-S", "-display", "none", "-nodefaults", "-no-user-config"])
-            .args(["-device", "qemu-xhci,id=usb,p2=8,p3=8", "-mon", "chardev=qmp,mode=control", "-chardev"])
+            .args(["-device", "qemu-xhci,id=usb,p2=8,p3=8", "-qmp", "chardev:qmp", "-chardev"])
             .arg(format!("socket,id=qmp,server=on,wait=off,path={}", socket.display()))
             .stdin(Stdio::null())
             .stdout(out.try_clone().unwrap())
@@ -1150,6 +1157,107 @@ mod tests {
         let said = std::fs::read_to_string(&said).unwrap();
         eprintln!("{said}");
         assert!(!said.contains("failed") && said.contains("read 1048576/1048576"), "{said}");
+    }
+
+    /// What the next QEMU will not take any more, this one calls deprecated.
+    #[test]
+    #[ignore = "needs a real QEMU in BOXOLOTL_REAL_QEMU, which GitHub's Mac has"]
+    fn a_real_qemu_takes_every_kind_of_machine() {
+        let program = PathBuf::from(std::env::var("BOXOLOTL_REAL_QEMU").expect("the path of qemu-system-aarch64"));
+        let install = Install::find(program.parent()).unwrap();
+        let place = Place::new("kinds");
+        let (dir, disc) = (VmDir(place.0.join("vm")), place.0.join("windows.iso"));
+        std::fs::write(dir.disks().join("floppy.img"), vec![0; 1440 << 10]).unwrap();
+        type Change = fn(&mut VmConfig);
+        let kinds: [(&str, Change); 4] = [
+            ("Windows", |c| c.display.virtio = true),
+            ("Linux", |c| {
+                c.guest = GuestOs::Linux;
+                c.security.skip_windows_check = false;
+                c.drives[0] = Drive::new(DriveKind::Hard, Bus::Virtio, Some("Disks/a.img".into()));
+                c.drives[0].durability = Durability::None;
+                c.drives[0].max_iops = Some(300);
+                c.serial = Some(SerialPort::File { path: "serial.log".into() });
+            }),
+            ("Windows on Intel", |c| {
+                c.arch = GuestArch::X86_64;
+                c.security.secure_boot = true;
+                c.drives[0].bus = Bus::Ide;
+                c.nics[0].legacy = true;
+            }),
+            ("An old PC", |c| {
+                c.arch = GuestArch::X86_64;
+                c.boot = Boot::Bios;
+                c.security.skip_windows_check = false;
+                c.drives = vec![
+                    Drive::new(DriveKind::Hard, Bus::Ide, Some("Disks/a.img".into())),
+                    Drive::new(DriveKind::Floppy, Bus::Ide, Some("Disks/floppy.img".into())),
+                    Drive::new(DriveKind::Dvd, Bus::Ide, None),
+                ];
+                c.nics[0].legacy = true;
+            }),
+        ];
+        for (kind, change) in kinds {
+            let c = place.config(|c| {
+                c.nics = vec![Nic {
+                    id: uuid::Uuid::new_v4(),
+                    name: "n".into(),
+                    switch: None,
+                    mac: "52:54:00:00:00:01".into(),
+                    legacy: false,
+                    policy: PortPolicy::default(),
+                    forwards: Vec::new(),
+                }];
+                change(c);
+            });
+            let vars = place.0.join("vars");
+            let firmware = (c.boot != Boot::Bios).then(|| install.firmware(c.arch, c.security.secure_boot).unwrap());
+            if let Some(f) = &firmware {
+                f.make_variables(&vars).unwrap();
+            }
+            let [qmp, agent, clipboard] = ["q", "a", "c"].map(|s| place.0.join(s));
+            let args = qemu::arguments(
+                &c,
+                &dir,
+                &Runtime {
+                    firmware: firmware.as_ref().map(|f| (f.code.as_path(), vars.as_path())),
+                    qmp: &qmp,
+                    agent: &agent,
+                    clipboard: c.clipboard_helper().then_some(clipboard.as_path()),
+                    tpm: None,
+                    setup_disc: c.security.skip_windows_check.then_some(disc.as_path()),
+                    vnc_display: (10..1000).find(|n| TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok()).unwrap(),
+                    accelerated: false,
+                    nets: &[Net::Nat],
+                },
+            )
+            .unwrap();
+            let said = place.0.join("said");
+            let out = File::create(&said).unwrap();
+            let read = || std::fs::read_to_string(&said).unwrap();
+            // The machine itself never runs.
+            let mut cmd = Command::new(install.program(c.arch));
+            cmd.args(args).arg("-S").stdin(Stdio::null()).stdout(out.try_clone().unwrap()).stderr(out);
+            let mut child = cmd.spawn().unwrap();
+            let mut link = None;
+            wait_until(Duration::from_secs(30), || {
+                link = UnixStream::connect(&qmp).ok();
+                link.is_some() || child.try_wait().unwrap().is_some()
+            });
+            let Some(link) = link else {
+                let _ = child.kill();
+                panic!("{kind}: {}", read());
+            };
+            let mut m = Qmp::new(link.try_clone().unwrap(), link).unwrap();
+            assert_eq!(m.execute("query-status", Value::Null).unwrap()["status"], "prelaunch", "{kind}");
+            m.execute("quit", Value::Null).unwrap();
+            assert!(child.wait().unwrap().success(), "{kind}: {}", read());
+            eprintln!("{kind}: {}", read());
+            assert!(!read().to_lowercase().contains("deprecated"), "{kind}: {}", read());
+            for s in [&qmp, &agent, &clipboard] {
+                let _ = std::fs::remove_file(s);
+            }
+        }
     }
 
     #[test]

@@ -110,7 +110,9 @@ const views = {
         x.kind === 'dvd' && pc && u.field('Connection', u.select(x.bus, [['usb', 'USB'], ['ide', hasBios(c) ? 'IDE' : 'SATA']], (v) => { x.bus = v; }, { disabled: off })),
         x.kind === 'hard' && h('div', { class: 'grid' },
           u.field('Connection', u.select(x.bus, [['virtio', 'Virtio (fastest)'], ['nvme', 'NVMe'], ['usb', 'USB'], ...(pc ? [['ide', hasBios(c) ? 'IDE (for old systems)' : 'SATA']] : [])], (v) => { x.bus = v; }, { disabled: off }), x.bus === 'nvme' && c.engine === 'qemu' && 'QEMU cannot save machines with an NVMe disk'),
-          u.field('When the guest saves', u.select(x.durability, [['full', 'Write to the disk itself (safest)'], ['fsync', 'Write to the drive (faster)'], ['none', 'Do not wait (scratch disks only)']], (v) => { x.durability = v; }, { disabled: off })),
+          c.engine === 'qemu'
+            ? u.field('When the guest saves', u.select(x.durability === 'none' ? 'none' : 'full', [['full', 'Write to the drive'], ['none', 'Do not wait (scratch disks only)']], (v) => { x.durability = v; }, { disabled: off }), x.durability !== 'none' && 'QEMU cannot make the drive empty its own memory. If the power fails, what was saved last can be lost')
+            : u.field('When the guest saves', u.select(x.durability, [['full', 'Write to the disk itself (safest)'], ['fsync', 'Write to the drive (faster)'], ['none', 'Do not wait (scratch disks only)']], (v) => { x.durability = v; }, { disabled: off })),
           c.engine === 'qemu' && u.field('Limit in operations per second', limit(x, 'max_iops'), 'Each started 8 KB counts as one, like in Hyper-V')),
         x.kind === 'hard' && u.toggle('Read only', x.read_only, (v) => { x.read_only = v; }, { disabled: off }))),
       c.engine === 'apple' && u.toggle('Take USB drives while it runs', c.usb_drives, (x) => { c.usb_drives = x; }, { hint: 'Needs macOS 15. The machine gets the port for them when it starts after it was shut down. A Linux system that was installed without it can then give its network adapter another name.' }),

@@ -121,7 +121,8 @@ pub enum Bus {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Durability {
-    /// Flush to the physical disk when the guest asks. Safe on power loss.
+    /// Flush to the physical disk when the guest asks. Safe on power loss with
+    /// Apple's engine. QEMU cannot do it on a Mac, so there it is like `Fsync`.
     #[default]
     Full,
     /// Flush to the drive cache only. Faster, may lose recent writes on power loss.

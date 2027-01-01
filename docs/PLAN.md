@@ -484,8 +484,9 @@ a row.
       machine"` shows the machine's name)
 - [x] It may sleep again when the machine is paused (2026-12-30, test 13: the line is gone)
 - [ ] The same when the machine is off, or when that is turned off in Settings
-- [ ] QEMU on a Mac flushes with `fsync` only, so "Write to the disk itself" is no safer there than "Write
-      to the drive". Say so in the settings, or find another way
+- [ ] The settings of a QEMU machine say that it only writes to the drive: on a Mac, QEMU calls `fsync` and
+      never `F_FULLFSYNC` (written, test 32)
+- [ ] Windows still starts after `-mon`, which QEMU 11.1 calls deprecated, became `-qmp` (test 32)
 - [x] "Change size" makes the 64 GB disk of a machine 80 GB, and refuses to cut into its last partition
       (2027-01-01, test 31. It did not work before test 31)
 - [x] Debian takes the new space as the guide says: its swap partition moves to the end, then the system
@@ -570,6 +571,10 @@ Written, and tested without a Mac:
 each other. It runs on Windows and on a Mac in GitHub Actions, which also builds
 the app. GitHub's Macs cannot run virtual machines, so releases also need the
 list of milestone 2 on a real one.
+
+They do have a real QEMU, which starts with the options of every kind of machine
+without running it. The test fails when QEMU calls one of them deprecated, which is the
+warning before a later version drops it.
 
 `scripts/cross/package.sh` builds the Mac app on Linux, for example in Ubuntu on
 a Windows PC. It uses the linker that comes with Rust and nothing from Apple.

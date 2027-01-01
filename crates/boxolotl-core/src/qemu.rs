@@ -273,6 +273,8 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
         let media = if dvd { ",media=cdrom" } else { "" };
         if let Some(p) = &d.path {
             let p = dir.resolve(p)?;
+            // On a Mac, QEMU only ever calls `fsync`. The drive may still keep
+            // what was written in its own memory.
             let cache = match d.durability {
                 Durability::Full | Durability::Fsync => "writeback",
                 Durability::None => "unsafe",
@@ -346,7 +348,8 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
         add("-device", format!("virtserialport,chardev=clipboard,name={}", crate::windows::CLIPBOARD_PORT));
     }
     add("-chardev", format!("socket,id=qmp,server=on,wait=off,path={}", esc(r.qmp)?));
-    add("-mon", "chardev=qmp,mode=control".into());
+    // Every version knows this form. `-mon` is deprecated since QEMU 11.1.
+    add("-qmp", "chardev:qmp".into());
     add("-device", "virtio-balloon-pci,id=balloon".into());
     add("-device", "virtio-rng-pci".into());
     // QEMU numbers the slots in this order. What can come and go is at the end,
@@ -576,6 +579,7 @@ mod tests {
         );
         for part in [
             "-machine q35,hpet=off",
+            "socket,id=qmp,server=on,wait=off,path=/run/x -qmp chardev:qmp",
             "if=pflash,unit=0",
             "qemu-xhci,id=usb,p2=8,p3=8",
             "ide-hd,bus=ide.0,drive=drive0",
