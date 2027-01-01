@@ -305,10 +305,15 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
         if d.bus == Bus::Ide && d.kind != DriveKind::Floppy {
             slot += 1;
         }
+        if d.kind == DriveKind::Floppy {
+            // Its place in the order belongs to the controller, which every old
+            // PC in QEMU has.
+            add("-global", format!("isa-fdc.bootindexA={boot}"));
+        }
         add(
             "-device",
             match (dvd, d.bus) {
-                _ if d.kind == DriveKind::Floppy => format!("floppy,drive={id},bootindex={boot}"),
+                _ if d.kind == DriveKind::Floppy => format!("floppy,drive={id}"),
                 (true, Bus::Ide) => format!("ide-cd,bus={place},drive={id},bootindex={boot}"),
                 (_, Bus::Ide) => format!("ide-hd,bus={place},drive={id},bootindex={boot}"),
                 (true, _) => format!("usb-storage,bus=usb.0,drive={id},removable=on,bootindex={boot}"),
@@ -550,7 +555,7 @@ mod tests {
             "-machine pc,hpet=off,accel=tcg",
             "throttling.iops-total=300,throttling.iops-size=8192",
             "ide-hd,bus=ide.0,unit=0,drive=drive0,bootindex=1",
-            "floppy,drive=drive1",
+            "-global isa-fdc.bootindexA=2 -device floppy,drive=drive1 -",
             "ide-hd,bus=ide.0,unit=1,drive=drive2",
             "if=none,id=drive3,media=cdrom -device ide-cd,bus=ide.1,unit=0,drive=drive3",
             "dgram,local.type=fd,local.str=7,id=net0 -device e1000,netdev=net0,mac=52:54:00:00:00:01",

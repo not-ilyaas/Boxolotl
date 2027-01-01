@@ -747,6 +747,7 @@ impl Write for AgentLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use boxolotl_core::disk::{Progress, convert};
     use std::cell::Cell;
     use std::io::{BufRead, BufReader};
     use std::os::fd::{FromRawFd, OwnedFd};
@@ -1168,13 +1169,29 @@ mod tests {
         let place = Place::new("kinds");
         let (dir, disc) = (VmDir(place.0.join("vm")), place.0.join("windows.iso"));
         std::fs::write(dir.disks().join("floppy.img"), vec![0; 1440 << 10]).unwrap();
+        for (name, format) in [("b.vhdx", Format::Vhdx), ("b.vhd", Format::Vhd)] {
+            let mut progress = Progress { cancel: &AtomicBool::new(false), report: &mut |_, _| {} };
+            convert(&dir.disks().join("a.img"), &dir.disks().join(name), format, &mut progress).unwrap();
+        }
+        let image = Command::new(install.bin.join("qemu-img"))
+            .args(["create", "-q", "-f", "qcow2"])
+            .arg(dir.disks().join("b.qcow2"))
+            .arg("16M")
+            .status();
+        assert!(image.unwrap().success());
         type Change = fn(&mut VmConfig);
         let kinds: [(&str, Change); 4] = [
             ("Windows", |c| c.display.virtio = true),
             ("Linux", |c| {
                 c.guest = GuestOs::Linux;
                 c.security.skip_windows_check = false;
-                c.drives[0] = Drive::new(DriveKind::Hard, Bus::Virtio, Some("Disks/a.img".into()));
+                c.drives = vec![
+                    Drive::new(DriveKind::Hard, Bus::Virtio, Some("Disks/a.img".into())),
+                    Drive::new(DriveKind::Hard, Bus::Usb, Some("Disks/b.vhdx".into())),
+                    Drive::new(DriveKind::Hard, Bus::Nvme, Some("Disks/b.vhd".into())),
+                    Drive::new(DriveKind::Hard, Bus::Virtio, Some("Disks/b.qcow2".into())),
+                    Drive::new(DriveKind::Dvd, Bus::Usb, None),
+                ];
                 c.drives[0].durability = Durability::None;
                 c.drives[0].max_iops = Some(300);
                 c.serial = Some(SerialPort::File { path: "serial.log".into() });
@@ -1183,6 +1200,7 @@ mod tests {
                 c.arch = GuestArch::X86_64;
                 c.security.secure_boot = true;
                 c.drives[0].bus = Bus::Ide;
+                c.drives.push(Drive::new(DriveKind::Dvd, Bus::Ide, None));
                 c.nics[0].legacy = true;
             }),
             ("An old PC", |c| {
@@ -1197,6 +1215,7 @@ mod tests {
                 c.nics[0].legacy = true;
             }),
         ];
+        let mut wrong = Vec::new();
         for (kind, change) in kinds {
             let c = place.config(|c| {
                 c.nics = vec![Nic {
@@ -1246,18 +1265,22 @@ mod tests {
             });
             let Some(link) = link else {
                 let _ = child.kill();
-                panic!("{kind}: {}", read());
+                wrong.push(format!("{kind}: {}", read()));
+                continue;
             };
             let mut m = Qmp::new(link.try_clone().unwrap(), link).unwrap();
             assert_eq!(m.execute("query-status", Value::Null).unwrap()["status"], "prelaunch", "{kind}");
             m.execute("quit", Value::Null).unwrap();
             assert!(child.wait().unwrap().success(), "{kind}: {}", read());
             eprintln!("{kind}: {}", read());
-            assert!(!read().to_lowercase().contains("deprecated"), "{kind}: {}", read());
+            if read().to_lowercase().contains("deprecated") {
+                wrong.push(format!("{kind}: {}", read()));
+            }
             for s in [&qmp, &agent, &clipboard] {
                 let _ = std::fs::remove_file(s);
             }
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

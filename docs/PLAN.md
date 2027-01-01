@@ -493,7 +493,8 @@ a row.
       grows from 59 to 75 GB (2027-01-01)
 - [ ] A ready-made Ubuntu and Fedora take the new space by themselves at the next start
 - [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts
-- [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image)
+- [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
+      to start with a floppy
 - [x] macOS 26: machines on an external switch get an address from the router (2026-12-31, test 23). In
       test 21, Debian got none within a minute after its VLAN was taken away. In test 22 it did not start:
       macOS 27 lists the connections of the Mac for every program, and Boxolotl took that for the
