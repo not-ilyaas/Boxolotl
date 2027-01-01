@@ -153,6 +153,16 @@ fn sockets(paths: &Paths, s: &Switch) -> (PathBuf, PathBuf, PathBuf) {
     (run.join(format!("c-{id}.sock")), run.join(format!("d-{id}.sock")), run.join(format!("s-{id}.lock")))
 }
 
+/// Whether a switch is still running. They end by themselves, half a minute after
+/// their last machine.
+pub fn any(paths: &Paths) -> bool {
+    let all = std::fs::read_dir(paths.run_dir()).into_iter().flatten().flatten().map(|e| e.path());
+    all.filter(|p| {
+        p.extension().is_some_and(|e| e == "lock") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("s-"))
+    })
+    .any(|p| File::open(p).is_ok_and(|f| f.try_lock_shared().is_err()))
+}
+
 /// Runs the switch until nobody has used it for half a minute.
 /// `connect` opens the way out, if this kind of switch has one.
 pub fn serve(

@@ -17,9 +17,11 @@ if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
 /** As in crates/boxolotl-core/src/update.rs: a finished version comes after its tests. */
 const number = (tag) => { const m = /^v(\d+)\.(\d+)\.(\d+)(?:-test\.(\d+))?$/.exec(tag); return m && [+m[1], +m[2], +m[3], m[4] ? +m[4] : Infinity]; };
 const later = (a, b) => { const i = a.findIndex((x, n) => x !== b[n]); return i < 0 ? 0 : b[i] - a[i]; };
-const newest = (await r.json())
+const all = (await r.json())
   .filter((x) => !x.draft && number(x.tag_name) && x.assets.some((a) => a.name === file && a.state === 'uploaded'))
-  .sort((a, b) => later(number(a.tag_name), number(b.tag_name)))[0];
+  .sort((a, b) => later(number(a.tag_name), number(b.tag_name)));
+// Strangers get a finished version, also while the next one is being tested.
+const newest = all.find((x) => number(x.tag_name)[3] === Infinity) ?? all[0];
 if (!newest) throw new Error('There is no version to download.');
 const [x, y, z, test] = number(newest.tag_name);
 

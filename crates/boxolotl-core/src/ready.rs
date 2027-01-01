@@ -161,7 +161,7 @@ fn prefix(d: Distribution, arch: GuestArch) -> String {
 }
 
 /// A task's progress between two points of a larger one, in percent.
-fn between<T>(p: &mut Progress, from: u64, to: u64, work: impl FnOnce(&mut Progress) -> Result<T>) -> Result<T> {
+pub(crate) fn between<T>(p: &mut Progress, from: u64, to: u64, work: impl FnOnce(&mut Progress) -> Result<T>) -> Result<T> {
     let report = &mut *p.report;
     let mut inner = |done: u64, total: u64| {
         let part = if total == 0 { 1.0 } else { (done as f64 / total as f64).min(1.0) };
@@ -170,7 +170,7 @@ fn between<T>(p: &mut Progress, from: u64, to: u64, work: impl FnOnce(&mut Progr
     work(&mut Progress { cancel: p.cancel, report: &mut inner })
 }
 
-fn sum_of(file: &Path, p: &mut Progress) -> Result<String> {
+pub(crate) fn sum_of(file: &Path, p: &mut Progress) -> Result<String> {
     let mut f = std::fs::File::open(file)?;
     let total = f.metadata()?.len();
     let (mut h, mut buf, mut done) = (Sha256::new(), vec![0; 1 << 20], 0);

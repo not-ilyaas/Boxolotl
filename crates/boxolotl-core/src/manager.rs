@@ -7,7 +7,7 @@ use crate::events::{self, Level};
 use crate::host::{self, HostInfo, Probe, Shares, login};
 use crate::hyperv::{self, Hints};
 use crate::ipc::{self, Request, Status};
-use crate::jobs::{Job, Jobs};
+use crate::jobs::{Job, JobState, Jobs};
 use crate::model::*;
 use crate::ready::{self, Distribution, Person};
 use crate::remote::{self, RemoteHost};
@@ -357,6 +357,30 @@ impl Manager {
             [] => Err(Error::not_found(format!("There is no virtual machine called \"{what}\"."))),
             _ => Err(Error::invalid(format!("Several machines are called \"{what}\". Use the id."))),
         }
+    }
+
+    /// Replaces Boxolotl with the version that was prepared. A machine talks to
+    /// the version that started it, so none may be running.
+    fn finish_update(&self, tag: &str) -> Result<()> {
+        let on = |m: &Summary| !matches!(m.state, VmState::Off | VmState::Saved);
+        let names: Vec<String> = self.machines()?.into_iter().filter(on).map(|m| m.name).collect();
+        if !names.is_empty() {
+            return Err(Error::state(format!("Shut down or save your machines first. Still on: {}.", names.join(", "))));
+        }
+        if self.0.jobs.list().iter().any(|j| j.state == JobState::Running) {
+            return Err(Error::state("Boxolotl is still working on something. Try again when that is done."));
+        }
+        #[cfg(unix)]
+        {
+            let start = std::time::Instant::now();
+            while crate::net::daemon::any(&self.0.paths) {
+                if start.elapsed() > Duration::from_secs(45) {
+                    return Err(Error::state("A virtual switch is still in use. Try again in a minute."));
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        update::finish(&self.0.paths, tag)
     }
 
     // ---- Life cycle ------------------------------------------------------
@@ -1407,13 +1431,25 @@ impl Manager {
                 }
                 out(update::check(paths, parse::<P>(p)?.now)?)
             }
-            "app.hide_update" | "app.open_update" => {
+            "app.hide_update" | "app.open_update" | "app.install_update" | "app.finish_update" => {
                 #[derive(Deserialize)]
                 struct P {
                     tag: String,
                 }
                 let tag = parse::<P>(p)?.tag;
-                if method == "app.open_update" { update::open(&tag)? } else { update::hide(paths, &tag)? }
+                match method {
+                    "app.open_update" => update::open(&tag)?,
+                    "app.hide_update" => update::hide(paths, &tag)?,
+                    "app.finish_update" => self.finish_update(&tag)?,
+                    _ => {
+                        let u = update::wanted(paths, &tag)?;
+                        let paths = paths.clone();
+                        return out(json!({"job": self.0.jobs.spawn(format!("Loading Boxolotl {}", u.version), move |p| {
+                            update::prepare(&paths, &u, p)?;
+                            Ok(json!({"ready": true}))
+                        })}));
+                    }
+                }
                 Ok(Value::Null)
             }
             "hosts.list" => out(remote::list(paths)?),

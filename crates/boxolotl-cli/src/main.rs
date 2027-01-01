@@ -84,6 +84,7 @@ Boxolotl: virtual machines on your Mac
 
   boxolotl events                        boxolotl host
   boxolotl update                        Is a newer Boxolotl out? Asks GitHub
+  boxolotl update --install              Install it. Machines have to be off or saved
   boxolotl autostart                     Start the machines that start by themselves
 
 Commands that delete or replace something ask first.
@@ -100,9 +101,9 @@ struct Args {
 }
 
 /// Options that stand alone. All others take a value.
-const FLAGS: [&str; 15] = [
+const FLAGS: [&str; 16] = [
     "yes", "json", "copy", "keep-disks", "tree", "fixed", "bios", "any", "skip-windows-check", "desktop", "udp", "local",
-    "remove", "read-only", "help",
+    "remove", "read-only", "install", "help",
 ];
 const VALUES: [&str; 23] = [
     "on", "guest", "arch", "disk", "import-disk", "iso", "restore-image", "cpus", "memory", "switch", "kind", "interface",
@@ -292,6 +293,13 @@ fn main() -> ExitCode {
         let r = Manager::standard().and_then(|m| m.receive(std::io::stdin().lock(), std::io::stdout().lock()));
         return if r.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
+    // What an update leaves behind, see `boxolotl_core::update`.
+    if raw.peek().is_some_and(|a| a == "after-update") {
+        let (old, app) = (raw.nth(1).and_then(|p| p.parse().ok()), raw.next());
+        let (Some(old), Some(app)) = (old, app) else { return ExitCode::FAILURE };
+        let r = Manager::standard().and_then(|m| boxolotl_core::update::after(m.paths(), old, app.as_ref()));
+        return if r.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     match Args::read(raw).and_then(|a| run(&a)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -466,7 +474,18 @@ fn run(a: &Args) -> Result<()> {
         "disk" => disk(&c, a)?,
         "events" => c.call("events.list", Value::Null)?,
         "host" => c.call("host.info", Value::Null)?,
-        "update" => c.call("app.update", json!({"now": true}))?,
+        "update" => {
+            let v = c.call("app.update", json!({"now": true}))?;
+            let u = &v["update"];
+            if a.has("install") && !u.is_null() {
+                let tag = json!({"tag": u["tag"]});
+                c.call("app.install_update", tag.clone())?;
+                c.call("app.finish_update", tag)?;
+                println!("Boxolotl {} is installed.", u["version"].as_str().unwrap_or(""));
+                return Ok(());
+            }
+            v
+        }
         "autostart" => {
             for (name, r) in c.m.autostart()? {
                 match r {

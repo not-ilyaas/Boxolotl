@@ -303,9 +303,28 @@ would destroy the machine's disks. Until then nobody sees it, which should get b
   The request holds nothing about the Mac or its machines.
 - A version counts when its name is `v1.2.3` or `v1.2.3-test.4` and its package is there.
   Whoever has a finished version hears nothing of test versions.
-- The app shows the notes and opens the version's page. It builds that address itself, so
-  the list cannot send anybody elsewhere. It downloads and installs nothing.
+- The app shows the notes. It builds the addresses of the page and the download itself, so
+  the list cannot send anybody elsewhere.
 - Without internet it stays silent. "Check for a new version" says what is wrong.
+
+### Updates
+
+`update/install.rs` installs a version when the user says so, since 0.2.0:
+
+1. It loads the package into `.Boxolotl-update` next to the app, and compares it with the
+   SHA-256 that GitHub shows for the file. That finds damage on the way. It does not help
+   against somebody who can publish versions in our name.
+2. The package's own `install.sh --prepare` signs the new version there and starts all its
+   programs once. The installed version is not touched, so nothing is lost if that fails.
+3. When the user presses Restart, all machines are off or saved and no switch runs, the two
+   apps change places with `renamex_np` and `RENAME_SWAP`, which is one step on APFS.
+4. The old version's `boxolotl after-update` waits for the window to close and opens the new
+   one. The new window removes the file `starting` when its interface works. If that does not
+   happen and no window is there after 20 seconds, the two change back.
+
+Not clear from Apple's documentation: whether App Management in Privacy & Security lets an
+app without a Team ID replace itself. If macOS refuses, the old version stays, and the
+message says what to do.
 
 ## How replicas and moves work
 
@@ -496,7 +515,7 @@ a row.
 - [x] A ready-made Ubuntu takes the new space by itself at the next start (2027-01-01, test 32: 77 GB)
 - [ ] The same with a ready-made Fedora
 - [x] An exported machine is imported as a copy, and the copy starts (2027-01-01, test 32)
-- [ ] A second copy gets a number behind its name (written, 0.1.0)
+- [x] A second copy gets a number behind its name (2027-01-01, 0.1.0)
 - [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
       to start with a floppy
@@ -530,8 +549,10 @@ a row.
 - [ ] `notarize.sh` gets Apple's approval, and the result opens on a Mac without a warning
 - Ask Apple for the `com.apple.vm.networking` entitlement (external switches before macOS 26)
 - [x] The code is under the Apache License 2.0, and the app holds the licences of its parts
-- [ ] The app says when a newer version is out, and its button opens the page (test 30)
-- Updates that install themselves
+- [x] "Check for a new version" finds a newer one, and its button opens the page (2027-01-01: test 32 found 0.1.0)
+- [ ] The notice also comes by itself
+- [ ] Updates that install themselves (written, 0.2.0): one click leads from one test version to the next,
+      macOS lets Boxolotl replace itself, and the machines start afterwards
 - Measured goals: window ready in under 1 second, a start request reaches the engine in under 300 ms, a checkpoint pauses a disk-only machine for under 200 ms, idle app under 1% processor
 
 ### 4. Closer to Hyper-V

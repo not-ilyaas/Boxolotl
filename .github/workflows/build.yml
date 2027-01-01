@@ -67,6 +67,9 @@ jobs:
           "$app/boxolotl-app" & pid=$!
           sleep 8
           kill $pid
+      - name: Update itself
+        run: ./scripts/try-update.sh
+        timeout-minutes: 5
       # Keeps the files executable, which artifacts alone do not.
       - run: ditto -c -k --keepParent dist/Boxolotl.app dist/Boxolotl.app.zip
       - uses: actions/upload-artifact@v4

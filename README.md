@@ -44,9 +44,10 @@ It copies Boxolotl to Applications, signs it on your Mac and opens it. The
 signing is needed because no registered developer has signed the app, and macOS
 only lets signed programs run virtual machines.
 
-Install a newer version the same way, after you shut down your machines and quit
-Boxolotl. Your machines and settings stay. Boxolotl tells you when one is out. You can
-also look yourself: choose "Check for a new version" at the bottom of Settings.
+Boxolotl tells you when a newer version is out, and installs it when you press Install.
+Your machines and settings stay. You can also look yourself: choose "Check for a new
+version" at the bottom of Settings. Version 0.1.0 only tells you: install the next one
+like the first, after you shut down your machines and quit Boxolotl.
 
 **From the source,** you also need Apple's command line tools and
 [Rust](https://rustup.rs) 1.89 or newer:
@@ -100,7 +101,7 @@ boxolotl set web processor.weight=50 nics.0.policy.max_mbps=100
 boxolotl import ~/Exports/Server --guest windows     # from Hyper-V
 boxolotl replicate web me@studio.local --every 15
 boxolotl send web me@studio.local                    # move it there
-boxolotl update                                      # is a newer version out?
+boxolotl update                                      # is a newer version out? --install gets it
 boxolotl --help
 ```
 

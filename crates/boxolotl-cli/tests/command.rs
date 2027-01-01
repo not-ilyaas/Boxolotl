@@ -131,6 +131,63 @@ fn new_versions() {
     let said = h.ok(&["update"]);
     assert_eq!(said, "Boxolotl 99.0.0 is out: https://github.com/not-ilyaas/Boxolotl/releases/tag/v99.0.0\n");
     assert_eq!(h.json(&["update"])["update"]["notes"], "Better");
+    // This one is not in an app.
+    assert!(h.run(&["update", "--install"]).unwrap_err().contains("not installed as an app"));
+}
+
+/// The command in a small app replaces that app, and refuses while a machine runs.
+#[test]
+fn it_updates_itself() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home(std::env::temp_dir().join(format!("bf{}", std::process::id())));
+    let tool = |name: &str, line: &[&str]| {
+        let out = Command::new(name).args(line).current_dir(&h.0).output().unwrap();
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let make = |app: &str, version: &str| {
+        let programs = h.0.join(app).join("Contents/MacOS");
+        std::fs::create_dir_all(&programs).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_boxolotl"), programs.join("boxolotl")).unwrap();
+        let fact = |k: &str, v: &str| format!("<key>{k}</key><string>{v}</string>");
+        let facts = [fact("CFBundleIdentifier", "app.boxolotl"), fact("CFBundleShortVersionString", version), fact("CFBundleVersion", version)];
+        let list = format!("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>{}</dict></plist>", facts.concat());
+        std::fs::write(h.0.join(app).join("Contents/Info.plist"), list).unwrap();
+    };
+    make("Apps/Boxolotl.app", "0.1.0");
+    make("box/Boxolotl/Boxolotl.app", "99.0.0");
+    std::fs::write(h.0.join("box/Boxolotl/install.sh"), "Boxolotl.app/Contents/MacOS/boxolotl list").unwrap();
+    tool("tar", &["-czf", "Boxolotl-mac.tar.gz", "-C", "box", "Boxolotl"]);
+    let sum = if cfg!(target_os = "macos") { tool("shasum", &["-a", "256", "Boxolotl-mac.tar.gz"]) } else { tool("sha256sum", &["Boxolotl-mac.tar.gz"]) };
+    let digest = format!("sha256:{}", sum.split(' ').next().unwrap());
+    let file = serde_json::json!({"name": "Boxolotl-mac.tar.gz", "state": "uploaded", "digest": digest});
+    std::fs::write(h.0.join("releases.json"), serde_json::json!([{"tag_name": "v99.0.0", "assets": [file]}]).to_string()).unwrap();
+
+    let me = h.0.join("Apps/Boxolotl.app/Contents/MacOS/boxolotl");
+    std::fs::set_permissions(&me, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |line: &[&str]| {
+        let out = Command::new(&me)
+            .args(line)
+            .env("BOXOLOTL_HOME", h.0.join("home"))
+            .env("BOXOLOTL_PREVIEW", "1")
+            .env("BOXOLOTL_WORKER", Path::new(env!("CARGO_BIN_EXE_boxolotl")).with_file_name("boxolotl-vm"))
+            .env("BOXOLOTL_RELEASES", format!("file://{}/releases.json", h.0.display()))
+            .output()
+            .unwrap();
+        (out.status.success(), String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned())
+    };
+    let now = || std::fs::read_to_string(h.0.join("Apps/Boxolotl.app/Contents/Info.plist")).unwrap();
+    assert!(run(&["new", "Web", "--guest", "linux", "--disk", "1", "--memory", "1"]).0);
+    assert!(run(&["start", "web"]).0);
+    let (ok, said) = run(&["update", "--install"]);
+    run(&["off", "web"]);
+    assert!(!ok && said.contains("Shut down or save your machines first. Still on: Web."), "{said}");
+    assert!(now().contains("0.1.0"));
+
+    let (ok, said) = run(&["update", "--install"]);
+    assert!(ok && said.ends_with("Boxolotl 99.0.0 is installed.\n"), "{said}");
+    assert!(now().contains("99.0.0") && !h.0.join("Apps/.Boxolotl-update").exists());
+    assert!(run(&["events"]).1.contains("Boxolotl was updated to 99.0.0."));
 }
 
 #[test]

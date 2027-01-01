@@ -1,8 +1,15 @@
 //! Tells whether a newer Boxolotl is out. It asks GitHub for the list of versions
 //! at most once a day, unless the user turned that off. The request says nothing
-//! about this Mac or its machines. Nothing is downloaded or installed.
+//! about this Mac or its machines. Nothing is downloaded or installed until the
+//! user says so.
+
+mod install;
+pub use install::{Outcome, after, started};
+use install::{Place, version_of};
 
 use crate::about::{SOURCE, about};
+use crate::disk::Progress;
+use crate::events::{self, Level};
 use crate::store::{Paths, write_json};
 use crate::{Error, Result, now_ms, web};
 use serde::{Deserialize, Serialize};
@@ -20,6 +27,9 @@ pub struct Update {
     pub version: String,
     pub notes: String,
     pub url: String,
+    /// Of the file to install. GitHub works it out by itself.
+    #[serde(default)]
+    pub sha256: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -29,12 +39,19 @@ struct Known {
     newest: Option<Update>,
     /// The user closed the message about this one.
     hidden: Option<String>,
+    outcome: Option<Outcome>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Answer {
     pub update: Option<Update>,
     pub hidden: bool,
+    /// Boxolotl can install it by itself.
+    pub install: bool,
+    /// It did so already, and only has to start again.
+    pub ready: bool,
+    /// How the last update went. Said once.
+    pub outcome: Option<Outcome>,
 }
 
 /// The parts of a version, and the number of a test before it.
@@ -60,15 +77,15 @@ fn mine() -> Number {
     (x, y, z, a.test.unwrap_or(FINISHED))
 }
 
-fn update(tag: &str, notes: &str) -> Option<Update> {
-    let (x, y, z, test) = number(tag)?;
-    let version = format!("{x}.{y}.{z}");
+fn update(tag: &str, notes: &str, sum: Option<&str>) -> Option<Update> {
+    let hex = |s: &&str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
     Some(Update {
         tag: tag.to_owned(),
-        version: if test == FINISHED { version } else { format!("{version}, test {test}") },
+        version: version_of(tag)?,
         notes: notes.replace('\r', "").trim().chars().take(20_000).collect(),
         // Not the address in the list, so that nobody can send people elsewhere.
         url: format!("https://{SOURCE}/releases/tag/{tag}"),
+        sha256: sum.and_then(|s| s.strip_prefix("sha256:")).filter(hex).map(str::to_lowercase),
     })
 }
 
@@ -77,15 +94,12 @@ fn update(tag: &str, notes: &str) -> Option<Update> {
 fn newest(list: &str, mine: Number) -> Result<Option<Update>> {
     let all: Vec<Value> =
         serde_json::from_str(list).map_err(|_| Error::new("download", "GitHub sent something unexpected. Try again later."))?;
-    let good = |r: &&Value| {
-        r["draft"] != true
-            && (r["prerelease"] != true || mine.3 != FINISHED)
-            && r["assets"].as_array().is_some_and(|a| a.iter().any(|a| a["name"] == PACKAGE && a["state"] == "uploaded"))
-    };
+    let good = |r: &&Value| r["draft"] != true && (r["prerelease"] != true || mine.3 != FINISHED);
     let found = all.iter().filter(good).filter_map(|r| {
+        let file = r["assets"].as_array()?.iter().find(|a| a["name"] == PACKAGE && a["state"] == "uploaded")?;
         let tag = r["tag_name"].as_str()?;
         let n = number(tag).filter(|n| *n > mine && (n.3 == FINISHED || mine.3 != FINISHED))?;
-        Some((n, update(tag, r["body"].as_str().unwrap_or(""))?))
+        Some((n, update(tag, r["body"].as_str().unwrap_or(""), file["digest"].as_str())?))
     });
     Ok(found.max_by_key(|(n, _)| *n).map(|(_, u)| u))
 }
@@ -100,29 +114,103 @@ fn address() -> Option<String> {
     std::env::var("BOXOLOTL_RELEASES").ok()
 }
 
+/// The file of a version. That of the preview is next to its list.
+fn package(tag: &str) -> Option<String> {
+    let list = address()?;
+    if list.starts_with("https://api.github.com/") {
+        return Some(format!("https://{SOURCE}/releases/download/{tag}/{PACKAGE}"));
+    }
+    Some(format!("{}/{PACKAGE}", list.rsplit_once('/')?.0))
+}
+
 /// `now`: the user wants to know, so it asks in any case and says what is wrong.
 pub fn check(paths: &Paths, now: bool) -> Result<Answer> {
-    look(paths, now, mine(), now_ms(), || {
+    let mut a = look(paths, now, mine(), now_ms(), || {
         let from = address().ok_or_else(|| Error::unsupported("The preview does not look for new versions."))?;
         web::text(&from).map_err(|e| Error::new("download", format!("Boxolotl could not look for new versions. {}", e.message)))
+    })?;
+    if let (Some(u), Ok(place)) = (&a.update, Place::here()) {
+        a.install = u.sha256.is_some();
+        a.ready = place.ready().as_ref() == Some(&u.tag);
+    }
+    // Only the window asks by itself, and only it should be told.
+    if !now && known(paths).outcome.is_some() {
+        change(paths, |k| a.outcome = k.outcome.take())?;
+    }
+    Ok(a)
+}
+
+fn known(paths: &Paths) -> Known {
+    let text = std::fs::read(paths.updates_file()).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+fn change(paths: &Paths, f: impl FnOnce(&mut Known)) -> Result<()> {
+    let _l = paths.lock()?;
+    let mut k = known(paths);
+    f(&mut k);
+    write_json(&paths.updates_file(), &k)
+}
+
+/// The version that was found last, if it is this one and can be installed.
+pub fn wanted(paths: &Paths, tag: &str) -> Result<Update> {
+    Place::here()?;
+    known(paths)
+        .newest
+        .filter(|u| u.tag == tag && u.sha256.is_some() && number(tag).is_some_and(|n| n > mine()))
+        .ok_or_else(|| Error::state("Look for new versions again first."))
+}
+
+/// Whether this program is the window. The command must not update under it.
+fn alone(place: &Place) -> Result<bool> {
+    let window = std::env::current_exe()?.file_name().is_some_and(|n| n == "boxolotl-app");
+    if !window && place.is_open() {
+        return Err(Error::state("Boxolotl is open. Quit it first, or update it there."));
+    }
+    Ok(window)
+}
+
+/// Loads a version and tries it, without changing the one that is installed.
+pub fn prepare(paths: &Paths, u: &Update, p: &mut Progress) -> Result<()> {
+    let from = package(&u.tag).ok_or_else(|| Error::unsupported("The preview does not install new versions."))?;
+    let place = Place::here()?;
+    alone(&place)?;
+    place.prepare(paths, u, &from, p)
+}
+
+/// Puts the prepared version in place. The window has to close when this is done.
+pub fn finish(paths: &Paths, tag: &str) -> Result<()> {
+    let place = Place::here()?;
+    let window = alone(&place)?;
+    place.finish(paths, tag, window)?;
+    if window { Ok(()) } else { remember(paths, tag, true) }
+}
+
+fn remember(paths: &Paths, tag: &str, worked: bool) -> Result<()> {
+    let version = version_of(tag).ok_or_else(|| Error::invalid("That is not a version."))?;
+    let (level, text) = if worked {
+        (Level::Info, format!("Boxolotl was updated to {version}."))
+    } else {
+        (Level::Warning, format!("Boxolotl {version} did not open, so the version before it is back."))
+    };
+    events::append(&paths.events(), level, None, text);
+    change(paths, |k| {
+        k.outcome = Some(Outcome { version, worked });
+        if !worked {
+            k.hidden = Some(tag.to_owned());
+        }
     })
 }
 
 fn look(paths: &Paths, now: bool, mine: Number, time: u64, list: impl FnOnce() -> Result<String>) -> Result<Answer> {
-    let file = paths.updates_file();
-    let read = || -> Known {
-        let text = std::fs::read(&file).unwrap_or_default();
-        serde_json::from_slice(&text).unwrap_or_default()
-    };
     let wanted = paths.settings()?.check_updates;
-    let mut known = read();
+    let mut known = known(paths);
     let old = known.checked_ms > time || time - known.checked_ms >= DAY_MS;
     if now || (wanted && old) {
         match list().and_then(|l| newest(&l, mine)) {
             Ok(n) => {
-                let _l = paths.lock()?;
-                known = Known { checked_ms: time, newest: n, ..read() };
-                write_json(&file, &known)?;
+                change(paths, |k| (k.checked_ms, k.newest) = (time, n.clone()))?;
+                known.newest = n;
             }
             Err(e) if now => return Err(e),
             // Without internet, for example. The window asks again in an hour.
@@ -132,22 +220,18 @@ fn look(paths: &Paths, now: bool, mine: Number, time: u64, list: impl FnOnce() -
     // It may have been installed since.
     let update = known.newest.filter(|u| (wanted || now) && number(&u.tag).is_some_and(|n| n > mine));
     let hidden = update.as_ref().is_some_and(|u| known.hidden.as_ref() == Some(&u.tag));
-    Ok(Answer { update, hidden })
+    Ok(Answer { update, hidden, ..Answer::default() })
 }
 
 /// Does not mention this version again by itself.
 pub fn hide(paths: &Paths, tag: &str) -> Result<()> {
     number(tag).ok_or_else(|| Error::invalid("That is not a version."))?;
-    let _l = paths.lock()?;
-    let file = paths.updates_file();
-    let mut known: Known = serde_json::from_slice(&std::fs::read(&file).unwrap_or_default()).unwrap_or_default();
-    known.hidden = Some(tag.to_owned());
-    write_json(&file, &known)
+    change(paths, |k| k.hidden = Some(tag.to_owned()))
 }
 
 /// Shows the version's page in the browser.
 pub fn open(tag: &str) -> Result<()> {
-    let u = update(tag, "").ok_or_else(|| Error::invalid("That is not a version."))?;
+    let u = update(tag, "", None).ok_or_else(|| Error::invalid("That is not a version."))?;
     if !cfg!(target_os = "macos") {
         return Err(Error::unsupported(format!("Open {} in a browser.", u.url)));
     }

@@ -69,6 +69,8 @@ export async function start(all) {
 }
 
 export function toast(text, bad = false) {
+  // A task that fails says so itself, and so does whoever waited for it.
+  if (app.toasts.some((t) => t.text === text)) return;
   const t = { text, bad, id: Symbol('toast') };
   app.toasts.push(t);
   setTimeout(() => dismiss(t), bad ? 12000 : 4000);

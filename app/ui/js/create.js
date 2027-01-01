@@ -143,12 +143,12 @@ function fresh(base) {
 }
 
 /** Waits for a task, which another view also shows. */
-export async function finished(job) {
+export async function finished(job, host = app.host) {
   let j = job;
   while (j?.state === 'running') {
     await new Promise((r) => { setTimeout(r, 300); });
     const id = j.id;
-    j = (await call('jobs.list')).find((x) => x.id === id);
+    j = (await call('jobs.list', null, host)).find((x) => x.id === id);
   }
   if (j?.state === 'failed') throw j.error;
   return j?.result;
