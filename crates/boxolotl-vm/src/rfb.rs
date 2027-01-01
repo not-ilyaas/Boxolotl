@@ -142,9 +142,10 @@ fn skip_text(link: &mut impl Read) -> io::Result<()> {
 
 // ---- Watching the screen -------------------------------------------------------
 
-/// Makes room for whole pictures. macOS only gives such connections 8 KB, and
-/// QEMU, which has other things to do, would have to come back for each of them.
-pub fn make_room(ends: [&UnixStream; 2]) {
+/// Makes room for whole pictures, or a lot of a disk. macOS only gives such
+/// connections 8 KB, and QEMU, which has other things to do, would have to come
+/// back for each of them.
+pub fn make_room<const N: usize>(ends: [&UnixStream; N]) {
     use std::os::fd::AsRawFd;
     let size: libc::c_int = 4 << 20;
     for end in ends {

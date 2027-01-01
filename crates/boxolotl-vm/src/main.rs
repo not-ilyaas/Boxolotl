@@ -17,6 +17,8 @@ mod apple;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod input;
 #[cfg(unix)]
+mod nbd;
+#[cfg(unix)]
 mod qemu;
 #[cfg(unix)]
 mod rfb;

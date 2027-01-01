@@ -114,7 +114,7 @@ export const tell = (title, text) => dialog((close) => h('form', {
 }, h('h2', null, title), h('p', null, text), h('footer', null, h('button', { class: 'primary', ref: (e) => e.focus() }, 'OK'))), 'small');
 
 export function ask(title, value = '', { label = 'Name', yes = 'OK', text = '' } = {}) {
-  const s = { value };
+  const s = { value: String(value) };
   return dialog((close) => h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); close(s.value.trim()); } },
     h('h2', null, title), text && h('p', null, text),
     field(label, h('input', { value: s.value, ref: (e) => e.select(), oninput: (e) => { s.value = e.target.value; redraw(); } })),

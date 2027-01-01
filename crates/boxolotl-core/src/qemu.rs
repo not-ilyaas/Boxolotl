@@ -381,7 +381,8 @@ pub fn arguments(c: &VmConfig, dir: &VmDir, r: &Runtime) -> Result<Vec<OsString>
     Ok(a.into_iter().map(Into::into).collect())
 }
 
-/// QEMU's control channel.
+/// QEMU's control channel. Errors say how far a command got: "qemu" is QEMU's own
+/// answer, "not_sent" never arrived, and after anything else nobody knows.
 pub struct Qmp<S> {
     reader: BufReader<S>,
     writer: S,
@@ -398,10 +399,11 @@ impl<S: Read + Write> Qmp<S> {
 
     fn line(&mut self) -> Result<Value> {
         let mut s = String::new();
-        if self.reader.read_line(&mut s)? == 0 {
-            return Err(Error::new("closed", "QEMU stopped."));
+        match self.reader.read_line(&mut s) {
+            Ok(1..) => Ok(serde_json::from_str(&s)?),
+            Ok(0) => Err(Error::new("closed", "QEMU ended its connection to Boxolotl before it answered.")),
+            Err(e) => Err(Error::new("closed", format!("QEMU did not answer. {e}"))),
         }
-        Ok(serde_json::from_str(&s)?)
     }
 
     pub fn execute(&mut self, command: &str, arguments: Value) -> Result<Value> {
@@ -411,7 +413,7 @@ impl<S: Read + Write> Qmp<S> {
         }
         let mut line = serde_json::to_vec(&m)?;
         line.push(b'\n');
-        self.writer.write_all(&line)?;
+        self.writer.write_all(&line).map_err(not_sent)?;
         self.answer()
     }
 
@@ -429,15 +431,16 @@ impl<S: Read + Write> Qmp<S> {
     }
 }
 
-/// A USB drive of this Mac that QEMU has the open file of: how QEMU gets to it,
-/// and the device in the machine.
-pub fn usb_drive(id: &str, set: u64, read_only: bool, sector: u32) -> (Value, Value) {
+fn not_sent(e: std::io::Error) -> Error {
+    Error::new("not_sent", format!("Boxolotl has no connection to QEMU. {e}"))
+}
+
+/// A USB drive of this Mac that Boxolotl serves to QEMU: how QEMU gets to it, and
+/// the device in the machine.
+pub fn usb_drive(id: &str, socket: &Path, read_only: bool, sector: u32) -> (Value, Value) {
     let source = json!({
-        "driver": "host_device", "node-name": format!("usb-{id}"), "filename": format!("/dev/fdset/{set}"),
+        "driver": "nbd", "node-name": format!("usb-{id}"), "server": {"type": "unix", "path": socket},
         "read-only": read_only,
-        // The whole drive only takes complete sectors. Without the Mac's cache,
-        // QEMU makes sure of that.
-        "cache": {"direct": true}, "locking": "off",
     });
     let device = json!({
         "driver": "usb-storage", "id": format!("usb-{id}-device"), "bus": "usb.0", "drive": format!("usb-{id}"),
@@ -453,19 +456,11 @@ impl Qmp<UnixStream> {
         self.execute_with(json!({"execute": "getfd", "arguments": {"fdname": name}}), end).map(drop)
     }
 
-    /// Hands QEMU an open file, as a new set or as part of one, and gives the
-    /// set. QEMU knows it as `/dev/fdset/<set>`.
-    pub fn lend(&mut self, file: BorrowedFd, set: Option<u64>) -> Result<u64> {
-        let to = set.map_or_else(|| json!({}), |s| json!({"fdset-id": s}));
-        let r = self.execute_with(json!({"execute": "add-fd", "arguments": to}), file)?;
-        r["fdset-id"].as_u64().ok_or_else(|| Error::new("qemu", "QEMU did not take the open file."))
-    }
-
     fn execute_with(&mut self, command: Value, file: BorrowedFd) -> Result<Value> {
         let mut line = serde_json::to_vec(&command)?;
         line.push(b'\n');
-        let sent = crate::fds::send(&self.writer, &line, file)?;
-        self.writer.write_all(&line[sent..])?;
+        let sent = crate::fds::send(&self.writer, &line, file).map_err(not_sent)?;
+        self.writer.write_all(&line[sent..]).map_err(not_sent)?;
         self.answer()
     }
 }

@@ -2,6 +2,7 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use crate::engine::{Engine, KEY_PACE, Link, Notify, Patience, Stopped, Usage};
+use crate::nbd::{self, Disk, Served};
 use crate::picture::{Picture, thumbnail};
 use crate::rfb;
 use boxolotl_core::disk::Format;
@@ -80,10 +81,47 @@ pub fn apply_policies(ports: &HashMap<uuid::Uuid, Port>, old: &VmConfig, new: &V
 }
 
 /// QEMU's control channel while it runs.
-type Control = Arc<Mutex<Option<Qmp<UnixStream>>>>;
+type Control = Arc<Mutex<Option<Line>>>;
+
+/// QEMU hangs up when something is wrong with what it got, and then waits for the
+/// next call. Without one, nobody could even shut the machine down.
+struct Line {
+    socket: PathBuf,
+    qmp: Option<Qmp<UnixStream>>,
+}
+
+impl Line {
+    fn open(&mut self) -> Result<&mut Qmp<UnixStream>> {
+        if self.qmp.is_none() {
+            let link = UnixStream::connect(&self.socket)
+                .map_err(|e| Error::new("qemu", format!("Boxolotl lost its connection to QEMU and cannot get it back. {e}")))?;
+            self.qmp = Some(Qmp::new(link.try_clone()?, link)?);
+        }
+        Ok(self.qmp.as_mut().expect("made above"))
+    }
+
+    fn run<T>(&mut self, f: impl Fn(&mut Qmp<UnixStream>) -> Result<T>) -> Result<T> {
+        let mut r = f(self.open()?);
+        if r.as_ref().is_err_and(|e| e.code == "not_sent") {
+            eprintln!("The connection to QEMU was gone, so there is a new one.");
+            self.qmp = None;
+            r = f(self.open()?);
+        }
+        // Nobody knows whether an answer is still to come, which the next command
+        // would take for its own.
+        if r.as_ref().is_err_and(|e| e.code != "qemu") {
+            self.qmp = None;
+        }
+        r
+    }
+}
+
+fn run<T>(qmp: &Control, f: impl Fn(&mut Qmp<UnixStream>) -> Result<T>) -> Result<T> {
+    qmp.lock().unwrap().as_mut().ok_or_else(|| Error::state("The machine is not running."))?.run(f)
+}
 
 fn ask(qmp: &Control, name: &str, arguments: Value) -> Result<Value> {
-    qmp.lock().unwrap().as_mut().ok_or_else(|| Error::state("The machine is not running."))?.execute(name, arguments)
+    run(qmp, |q| q.execute(name, arguments.clone()))
 }
 
 /// Asks QEMU for a connection to the machine's screen. It takes our end of a pair
@@ -92,10 +130,10 @@ fn ask(qmp: &Control, name: &str, arguments: Value) -> Result<Value> {
 fn dial(qmp: &Control) -> Result<UnixStream> {
     let (ours, theirs) = UnixStream::pair()?;
     rfb::make_room([&ours, &theirs]);
-    let mut qmp = qmp.lock().unwrap();
-    let qmp = qmp.as_mut().ok_or_else(|| Error::state("The machine is not running."))?;
-    qmp.give("screen", theirs.as_fd())?;
-    qmp.execute("add_client", json!({"protocol": "vnc", "fdname": "screen", "skipauth": true}))?;
+    run(qmp, |q| {
+        q.give("screen", theirs.as_fd())?;
+        q.execute("add_client", json!({"protocol": "vnc", "fdname": "screen", "skipauth": true}))
+    })?;
     // Our copy of QEMU's end goes now. With it, a connection that QEMU closes
     // would seem alive.
     Ok(ours)
@@ -140,8 +178,8 @@ pub struct Qemu {
     meter: Mutex<Meter>,
     /// Adapters plugged into our own switches. Dropping one unplugs it.
     ports: Mutex<HashMap<uuid::Uuid, Port>>,
-    /// The USB drives of this Mac, and QEMU's number for the open file of each.
-    drives: Mutex<HashMap<String, u64>>,
+    /// The USB drives of this Mac that the machine has.
+    drives: Arc<Mutex<HashMap<String, Served>>>,
 }
 
 impl Qemu {
@@ -166,7 +204,7 @@ impl Qemu {
             vnc: AtomicU32::new(0),
             meter: Mutex::default(),
             ports: Mutex::default(),
-            drives: Mutex::default(),
+            drives: Arc::default(),
         })
     }
 
@@ -176,6 +214,17 @@ impl Qemu {
 
     fn command(&self, name: &str, arguments: Value) -> Result<Value> {
         ask(&self.qmp, name, arguments)
+    }
+
+    /// Lets QEMU, but not the guest yet, have a drive of this Mac. Also gives the
+    /// device for the guest.
+    fn offer(&self, d: &UsbDrive, file: File, read_only: bool) -> Result<(Served, Value)> {
+        let socket = self.socket('u').with_extension(&d.id);
+        let (source, device) = qemu::usb_drive(&d.id, &socket, read_only, d.sector);
+        let disk = Disk { file, size: d.size, sector: d.sector, read_only };
+        let served = nbd::serve(&socket, self.pid.load(Ordering::Relaxed), disk)?;
+        self.command("blockdev-add", source)?;
+        Ok((served, device))
     }
 
     /// Tells the guest that its monitor now has this size.
@@ -337,7 +386,8 @@ impl Qemu {
             link.is_some() || self.ended.load(Ordering::Acquire)
         });
         let link = link.ok_or_else(|| Error::new("qemu", format!("QEMU did not start. {}", last_line(&log))))?;
-        *self.qmp.lock().unwrap() = Some(Qmp::new(link.try_clone()?, link)?);
+        let first = Qmp::new(link.try_clone()?, link).map_err(|_| Error::new("qemu", format!("QEMU did not start. {}", last_line(&log))))?;
+        *self.qmp.lock().unwrap() = Some(Line { socket: qmp, qmp: Some(first) });
         #[cfg(target_os = "macos")]
         if let Some(s) = clipboard
             && let Err(e) = crate::apple::share_clipboard(&s)
@@ -380,9 +430,12 @@ impl Qemu {
     fn watch(&self, mut child: Child, log: PathBuf) {
         self.ended.store(false, Ordering::Release);
         let (leaving, notify, ended) = (self.leaving.clone(), self.notify.clone(), self.ended.clone());
+        let drives = self.drives.clone();
         std::thread::spawn(move || {
             let ok = child.wait().is_ok_and(|s| s.success());
             ended.store(true, Ordering::Release);
+            // The Mac gets them back as soon as somebody hears of the end.
+            drives.lock().unwrap().clear();
             if !leaving.load(Ordering::Relaxed) {
                 notify(if ok { Stopped::ByGuest } else { Stopped::Failed(last_line(&log)) });
             }
@@ -454,6 +507,7 @@ impl Engine for Qemu {
             wait_until(Duration::from_secs(5), || self.ended.load(Ordering::Acquire));
         }
         self.ports.lock().unwrap().clear();
+        self.drives.lock().unwrap().clear();
         for k in ['q', 'a', 'c', 't', 'p'] {
             let _ = std::fs::remove_file(self.socket(k));
         }
@@ -618,32 +672,16 @@ impl Engine for Qemu {
     fn drive_port(&self, _: &VmConfig) -> DrivePort {
         DrivePort::Ready
     }
-    fn plug_drive(&self, d: &UsbDrive, file: File, claim: &File, read_only: bool) -> Result<()> {
-        let mut qmp = self.qmp.lock().unwrap();
-        let qmp = qmp.as_mut().ok_or_else(|| Error::state("The machine is not running."))?;
-        let set = qmp.lend(file.as_fd(), None)?;
-        let (source, device) = qemu::usb_drive(&d.id, set, read_only, d.sector);
-        let name = json!({"node-name": source["node-name"]});
-        // QEMU can outlive us, and the Mac must not get the drive before that.
-        let mut r = qmp.lend(claim.as_fd(), Some(set)).map(|_| Value::Null);
-        if r.is_ok() {
-            r = qmp.execute("blockdev-add", source);
-        }
-        if r.is_ok() {
-            r = qmp.execute("device_add", device).inspect_err(|_| {
-                let _ = qmp.execute("blockdev-del", name);
-            });
-        }
-        match r {
-            Ok(_) => {
-                self.drives.lock().unwrap().insert(d.id.clone(), set);
-                Ok(())
-            }
-            Err(e) => {
-                let _ = qmp.execute("remove-fd", json!({"fdset-id": set}));
-                Err(e)
-            }
-        }
+    fn plug_drive(&self, d: &UsbDrive, file: File, read_only: bool) -> Result<()> {
+        let (served, device) = self.offer(d, file, read_only)?;
+        self.command("device_add", device).inspect_err(|_| {
+            let _ = self.command("blockdev-del", json!({"node-name": format!("usb-{}", d.id)}));
+        })?;
+        self.drives.lock().unwrap().insert(d.id.clone(), served);
+        Ok(())
+    }
+    fn has_drive(&self, id: &str) -> bool {
+        self.drives.lock().unwrap().get(id).is_some_and(|s| !s.is_over())
     }
     fn unplug_drive(&self, id: &str) -> Result<()> {
         // Someone may try again after the first half has worked.
@@ -659,9 +697,9 @@ impl Engine for Qemu {
             r.is_ok()
         });
         r?;
-        if let Some(set) = self.drives.lock().unwrap().remove(id) {
-            self.command("remove-fd", json!({"fdset-id": set}))?;
-        }
+        // This closes the drive, which the Mac can have again after that.
+        let served = self.drives.lock().unwrap().remove(id);
+        drop(served);
         Ok(())
     }
     fn agent(&self) -> Option<Box<dyn Link>> {
@@ -745,7 +783,7 @@ mod tests {
         let door = UnixListener::bind(socket).unwrap();
         let mut link = door.accept().unwrap().0;
         writeln!(link, "{}", json!({"QMP": {}})).unwrap();
-        let (mut keys, mut set) = (0, 0);
+        let (mut keys, mut drive) = (0, None);
         let (mut input, came) = (link.try_clone().unwrap(), Cell::new(None));
         let mut lines = BufReader::new(Taking(&input, &came)).lines();
         loop {
@@ -778,20 +816,26 @@ mod tests {
                     writeln!(notes, ": {line}").unwrap();
                     json!(if line.ends_with("-:666") { "Could not set up host forwarding rule\r\n" } else { "" })
                 }
-                "add-fd" => {
-                    let mut file = File::from(came.take().expect("an open file with add-fd"));
-                    // SAFETY: only asks for the flags of an open file.
-                    let writes = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) } & libc::O_ACCMODE;
-                    if writes == libc::O_RDWR {
-                        file.write_all(b"by QEMU").unwrap();
-                    }
-                    writeln!(notes, ": file {writes} {}", v["arguments"]).unwrap();
-                    set = v["arguments"]["fdset-id"].as_u64().unwrap_or(set + 1);
-                    json!({"fdset-id": set, "fd": 9})
-                }
-                "blockdev-add" | "blockdev-del" | "device_add" | "device_del" | "remove-fd" => {
+                "blockdev-add" => {
                     writeln!(notes, ": {}", v["arguments"]).unwrap();
+                    let mut c = nbd::client::Client::connect(Path::new(v["arguments"]["server"]["path"].as_str().unwrap())).unwrap();
+                    let mut sector = c.read(0, 512).unwrap();
+                    sector[..7].copy_from_slice(b"by QEMU");
+                    writeln!(notes, ": {}", json!([c.size, c.write(0, &sector, false).unwrap()])).unwrap();
+                    drive = Some(c);
                     json!({})
+                }
+                "blockdev-del" | "device_add" | "device_del" => {
+                    writeln!(notes, ": {}", v["arguments"]).unwrap();
+                    if name == "blockdev-del" {
+                        drive = None;
+                    }
+                    json!({})
+                }
+                // Hangs up like QEMU when it does not like an open file.
+                "hang-up" => {
+                    link.shutdown(std::net::Shutdown::Both).unwrap();
+                    continue;
                 }
                 _ => json!({}),
             };
@@ -801,7 +845,12 @@ mod tests {
                 let [w, h] = rfb::serve(came.take().unwrap().into(), 4);
                 writeln!(notes, "> size {w} {h}").unwrap();
             }
+            if name == "hang-up-later" {
+                link.shutdown(std::net::Shutdown::Both).unwrap();
+                writeln!(notes, "> gone").unwrap();
+            }
             if name == "quit" {
+                drop(drive);
                 return;
             }
         }
@@ -922,25 +971,26 @@ mod tests {
         let place = Place::new("usb");
         let q = place.engine(|_| {});
         q.start(None).unwrap();
-        let (stick, claim) = (place.0.join("stick"), File::create(place.0.join("claim")).unwrap());
+        let stick = place.0.join("stick");
         std::fs::write(&stick, vec![0; 4096]).unwrap();
         let d = UsbDrive { id: "disk4".into(), name: "Stick".into(), size: 4096, sector: 512, volumes: Vec::new(), locked: false };
         let open = |write| File::options().read(true).write(write).open(&stick).unwrap();
-        q.plug_drive(&d, open(true), &claim, false).unwrap();
-        assert_eq!(std::fs::read(&stick).unwrap()[..7], *b"by QEMU");
+        q.plug_drive(&d, open(true), false).unwrap();
+        assert_eq!(std::fs::read(&stick).unwrap()[..8], *b"by QEMU\0");
+        assert!(q.has_drive("disk4") && !q.has_drive("disk5"));
         q.unplug_drive("disk4").unwrap();
-        q.plug_drive(&d, open(false), &claim, true).unwrap();
+        assert!(!q.has_drive("disk4"));
+        q.plug_drive(&d, open(false), true).unwrap();
         q.turn_off().unwrap();
-        let lines: Vec<Value> = place
-            .notes()
-            .lines()
-            .filter_map(|l| l.strip_prefix(": "))
-            .map(|l| l.strip_prefix("file ").map_or_else(|| serde_json::from_str(l).unwrap(), |f| json!(f)))
-            .collect();
-        let source = |set: u32, read_only: bool| {
+        assert!(!q.has_drive("disk4"));
+        let lines: Vec<Value> =
+            place.notes().lines().filter_map(|l| l.strip_prefix(": ")).map(|l| serde_json::from_str(l).unwrap()).collect();
+        let socket = q.socket('u').with_extension("disk4");
+        assert!(!socket.exists());
+        let source = |read_only: bool| {
             json!({
-                "driver": "host_device", "node-name": "usb-disk4", "filename": format!("/dev/fdset/{set}"),
-                "read-only": read_only, "cache": {"direct": true}, "locking": "off",
+                "driver": "nbd", "node-name": "usb-disk4", "server": {"type": "unix", "path": socket},
+                "read-only": read_only,
             })
         };
         let device = json!({
@@ -948,19 +998,140 @@ mod tests {
             "logical_block_size": 512, "physical_block_size": 512,
         });
         let expected = [
-            json!("2 {}"),
-            json!("1 {\"fdset-id\":1}"),
-            source(1, false),
+            source(false),
+            json!([4096, 0]),
             device.clone(),
             json!({"id": "usb-disk4-device"}),
             json!({"node-name": "usb-disk4"}),
-            json!({"fdset-id": 1}),
-            json!("0 {}"),
-            json!("1 {\"fdset-id\":2}"),
-            source(2, true),
+            source(true),
+            // It is not allowed to write.
+            json!([4096, 1]),
             device,
         ];
         assert_eq!(lines, expected, "{}", place.notes());
+    }
+
+    #[test]
+    fn a_machine_still_listens_after_qemu_hung_up() {
+        let place = Place::new("line");
+        let q = place.engine(|c| {
+            c.guest = GuestOs::Linux;
+            c.security.skip_windows_check = false;
+        });
+        q.start(None).unwrap();
+        // It got the command, so only the next one may come again.
+        assert_eq!(q.command("hang-up", Value::Null).unwrap_err().code, "closed");
+        q.pause().unwrap();
+        // This one never arrived, so nobody has to see that.
+        q.command("hang-up-later", Value::Null).unwrap();
+        assert!(wait_until(Duration::from_secs(5), || place.count("gone") == 1));
+        q.power_button().unwrap();
+        q.turn_off().unwrap();
+        let (_, heard) = place.notes().split_once("> hang-up\n").map(|(a, b)| (a.to_owned(), b.to_owned())).unwrap();
+        assert_eq!(
+            heard,
+            "> another\n> qmp_capabilities\n> stop\n> hang-up-later\n> gone\n> another\n> qmp_capabilities\n> system_powerdown\n> quit\n"
+        );
+        assert!(q.pause().is_err());
+    }
+
+    /// A disk that lives in memory. For macOS it is a whole disk like a stick.
+    struct Memory(PathBuf);
+    impl Memory {
+        const SIZE: u64 = 32 << 20;
+        #[cfg_attr(target_os = "macos", allow(unused_variables))]
+        fn new(place: &Place) -> Self {
+            #[cfg(target_os = "macos")]
+            {
+                let sectors = format!("ram://{}", Self::SIZE / 512);
+                let out = Command::new("/usr/bin/hdiutil").args(["attach", "-nomount", &sectors]).output().unwrap();
+                let name = String::from_utf8(out.stdout).unwrap();
+                Self(name.trim().replace("/dev/", "/dev/r").into())
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let path = place.0.join("memory");
+                File::create(&path).unwrap().set_len(Self::SIZE).unwrap();
+                Self(path)
+            }
+        }
+        fn open(&self) -> File {
+            File::options().read(true).write(true).open(&self.0).unwrap()
+        }
+        fn sector(&self, place: u64) -> Vec<u8> {
+            use std::os::unix::fs::FileExt;
+            let mut b = vec![0; 512];
+            self.open().read_exact_at(&mut b, place).unwrap();
+            b
+        }
+    }
+    impl Drop for Memory {
+        fn drop(&mut self) {
+            #[cfg(target_os = "macos")]
+            let _ = Command::new("/usr/bin/hdiutil").args(["detach", "-force", &self.0.to_string_lossy().replace("/dev/r", "/dev/")]).status();
+        }
+    }
+
+    /// The pretend QEMU cannot know what the real one makes of a whole disk.
+    #[test]
+    #[ignore = "needs a real QEMU in BOXOLOTL_REAL_QEMU, which GitHub's Mac has"]
+    fn a_real_qemu_takes_a_whole_disk() {
+        use std::os::unix::fs::FileExt;
+        let program = std::env::var("BOXOLOTL_REAL_QEMU").expect("the path of qemu-system-aarch64");
+        let place = Place::new("real");
+        let q = place.engine(|_| {});
+        let (socket, said) = (q.socket('q'), place.0.join("said"));
+        let out = File::create(&said).unwrap();
+        // The machine itself never runs.
+        let mut child = Command::new(program)
+            .args(["-M", "virt,accel=tcg", "-cpu", "cortex-a72", "-S", "-display", "none", "-nodefaults", "-no-user-config"])
+            .args(["-device", "qemu-xhci,id=usb,p2=8,p3=8", "-mon", "chardev=qmp,mode=control", "-chardev"])
+            .arg(format!("socket,id=qmp,server=on,wait=off,path={}", socket.display()))
+            .stdin(Stdio::null())
+            .stdout(out.try_clone().unwrap())
+            .stderr(out)
+            .spawn()
+            .unwrap();
+        q.pid.store(child.id(), Ordering::Relaxed);
+        *q.qmp.lock().unwrap() = Some(Line { socket: socket.clone(), qmp: None });
+        assert!(wait_until(Duration::from_secs(30), || q.status().is_ok()), "{}", std::fs::read_to_string(&said).unwrap());
+
+        // Handing it over does not work on a Mac. Whatever QEMU says to that, it
+        // still has to take the next command.
+        let memory = Memory::new(&place);
+        let file = memory.open();
+        eprintln!("QEMU gets the open disk: {:?}", run(&q.qmp, |m| m.give("disk", file.as_fd())));
+        assert_eq!(q.status().unwrap(), "prelaunch");
+
+        file.write_all_at(&[0x33; 1 << 20], 1 << 20).unwrap();
+        let d = UsbDrive { id: "disk4".into(), name: "Stick".into(), size: Memory::SIZE, sector: 512, volumes: Vec::new(), locked: false };
+        let human = |line: &str| q.command("human-monitor-command", json!({"command-line": line})).unwrap().as_str().unwrap().to_owned();
+        let (served, _) = q.offer(&d, memory.open(), false).unwrap();
+        for work in ["read -P 0x33 1M 1M", "write -P 0x5a 2M 9M", "flush", "write -P 0x5b 33553920 512", "read -P 0x5a 4M 512"] {
+            human(&format!("qemu-io usb-disk4 \"{work}\""));
+        }
+        q.command("blockdev-del", json!({"node-name": "usb-disk4"})).unwrap();
+        assert!(wait_until(Duration::from_secs(5), || served.is_over()));
+        for (at, byte) in [(1 << 20, 0x33), (2 << 20, 0x5a), ((11 << 20) - 512, 0x5a), (11 << 20, 0), (Memory::SIZE - 512, 0x5b)] {
+            assert_eq!(memory.sector(at), [byte; 512], "at {at}");
+        }
+
+        // In the machine, twice, as somebody could do it with a stick.
+        for read_only in [false, true] {
+            q.plug_drive(&d, memory.open(), read_only).unwrap();
+            assert!(human("info usb").contains("QEMU USB"), "{}", human("info usb"));
+            assert!(q.has_drive("disk4"));
+            q.unplug_drive("disk4").unwrap();
+            assert!(!human("info usb").contains("QEMU USB"));
+        }
+        // QEMU ends while the machine has it.
+        q.plug_drive(&d, memory.open(), false).unwrap();
+        q.command("quit", Value::Null).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(wait_until(Duration::from_secs(5), || !q.has_drive("disk4")));
+        let said = std::fs::read_to_string(&said).unwrap();
+        eprintln!("{said}");
+        assert!(!said.contains("failed") && said.contains("read 1048576/1048576"), "{said}");
     }
 
     #[test]

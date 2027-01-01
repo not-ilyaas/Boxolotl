@@ -110,9 +110,8 @@ pub trait Engine: Send + Sync {
     }
     /// Whether it can take USB drives now, or with these settings later.
     fn drive_port(&self, c: &VmConfig) -> DrivePort;
-    /// Connects a drive of this Mac to the running machine. An engine in a
-    /// process of its own has to keep the claim as well.
-    fn plug_drive(&self, d: &UsbDrive, file: File, claim: &File, read_only: bool) -> Result<()>;
+    /// Connects a drive of this Mac to the running machine.
+    fn plug_drive(&self, d: &UsbDrive, file: File, read_only: bool) -> Result<()>;
     fn unplug_drive(&self, id: &str) -> Result<()>;
     /// Whether the machine still has it.
     fn has_drive(&self, _id: &str) -> bool {

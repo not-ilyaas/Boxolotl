@@ -266,8 +266,8 @@ APFS only copies without taking space on the same volume.
 
 ### USB sticks and drives
 
-A machine gets a whole drive of the Mac, not its files. Both engines take an open file for it:
-Apple's as a USB device that is added while the machine runs (macOS 15), QEMU's with `add-fd`.
+A machine gets a whole drive of the Mac, not its files. Apple's engine takes the open drive as a USB
+device that is added while the machine runs (macOS 15). QEMU gets it from the worker, see below.
 
 - **Finding them:** `diskutil` lists external, physical disks. The disk that macOS runs from is
   left out, and so is every drive where a fact about it is missing. If it is unclear where macOS runs
@@ -278,8 +278,13 @@ Apple's as a USB device that is added while the machine runs (macOS 15), QEMU's 
 - **The right drive:** name, size and number are compared before the volumes are unmounted, and again
   after the password, because another drive can get the same number.
 - **Giving it back:** the worker holds a lock for each drive. A small process waits for that lock and
-  then lets macOS mount the drive again, so this also happens after a crash. QEMU holds the lock too,
-  because it outlives a worker that crashes.
+  then lets macOS mount the drive again, so this also happens after a crash.
+- **QEMU** cannot take a drive that someone else has opened. It sets a flag on every file it is handed,
+  macOS does not allow that for a drive (`ENOTTY`), and QEMU then hangs up. In test 30 the machine could
+  not be shut down after that, because Boxolotl kept using the closed connection ("Broken pipe"). Now the
+  worker keeps the drive and serves it over the protocol for network disks that QEMU knows (NBD), on a socket that
+  only this QEMU can use. When the worker crashes, the machine loses the drive, as if it was pulled out.
+  Boxolotl also connects to QEMU again after QEMU has hung up.
 - **Saved memory** needs the same devices again, so a machine with a drive is not saved, and a checkpoint
   is only possible without memory. When the Mac shuts down, the machine is shut down and not saved.
 - **The port:** Apple's engine needs a USB controller from the start. Another device can move the network
@@ -469,7 +474,7 @@ a row.
 - [x] A USB stick goes to a Linux machine with Apple's engine, which reads and writes it, and comes back
       to the Mac after Disconnect (2027-01-01, Debian 13)
 - [x] It also comes back when the machine is shut down without Disconnect (2027-01-01)
-- [x] Windows in QEMU takes a USB stick too (2027-01-01)
+- [ ] Windows in QEMU takes a USB stick too, and shuts down afterwards (failed with test 30 on 2027-01-01)
 - [ ] macOS asks for the password once, with the names of the drive and the machine (test 29)
 - [ ] A stick that is pulled out is gone from the overview within half a minute (test 29)
 - [x] An older Linux machine keeps its network after USB drives were turned on (2027-01-01, Debian 13)

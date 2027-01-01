@@ -801,7 +801,7 @@ impl Machine {
         if self.state() != VmState::Running {
             return Err(Error::state("The machine does not run any more, so it did not get the drive."));
         }
-        self.engine.plug_drive(&drive, file, &claim, read_only)?;
+        self.engine.plug_drive(&drive, file, read_only)?;
         self.log(
             Level::Info,
             format!("Got the USB drive \"{}\"{}.", drive.name, if read_only { ", only to read" } else { "" }),

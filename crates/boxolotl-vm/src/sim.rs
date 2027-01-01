@@ -147,7 +147,7 @@ impl Engine for Sim {
         }
     }
     /// Leaves a mark on the drive, so that the tests can tell that it was open.
-    fn plug_drive(&self, d: &UsbDrive, mut file: File, _: &File, read_only: bool) -> Result<()> {
+    fn plug_drive(&self, d: &UsbDrive, mut file: File, read_only: bool) -> Result<()> {
         if !read_only {
             file.write_all(b"used")?;
         }

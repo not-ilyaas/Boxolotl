@@ -1158,7 +1158,7 @@ impl Engine for Apple {
             DrivePort::Off
         }
     }
-    fn plug_drive(&self, d: &UsbDrive, file: File, _: &File, read_only: bool) -> Result<()> {
+    fn plug_drive(&self, d: &UsbDrive, file: File, read_only: bool) -> Result<()> {
         drives::plug(&d.id, file, read_only)
     }
     fn unplug_drive(&self, id: &str) -> Result<()> {

@@ -31,6 +31,14 @@ jobs:
       - run: cargo test --locked --no-fail-fast
         timeout-minutes: 15
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # Only a Mac shows what QEMU makes of a whole disk of a Mac.
+      - name: Give a disk to a real QEMU
+        run: |
+          brew install --quiet qemu
+          export BOXOLOTL_REAL_QEMU="$(brew --prefix)/bin/qemu-system-aarch64"
+          "$BOXOLOTL_REAL_QEMU" --version
+          cargo test --locked -p boxolotl-vm -- --ignored --exact qemu::tests::a_real_qemu_takes_a_whole_disk --nocapture
+        timeout-minutes: 15
       - run: ./scripts/bundle.sh
       - name: Check the bundle
         run: |
