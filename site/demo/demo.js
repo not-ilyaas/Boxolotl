@@ -412,6 +412,9 @@
     },
     'vm.import': (w, p) => {
       const x = calls['vm.inspect_import'](w, p);
+      const base = x.config.name;
+      const taken = () => w.machines.some((m) => m.config.name.toLowerCase() === x.config.name.toLowerCase());
+      if (x.hyperv || p.copy !== false) for (let i = 2; taken(); i += 1) x.config.name = `${base} ${i}`;
       return work(w, `Importing ${x.config.name}`, 3000, () => {
         const m = machine(w, x.config, { size: disk(40, 11.2), shows: x.hyperv ? 'installer' : 'text', system: x.hyperv ? 'Windows' : 'Debian GNU/Linux 13', load: 6 });
         if (!x.hyperv && p.copy === false) m.folder = p.path;

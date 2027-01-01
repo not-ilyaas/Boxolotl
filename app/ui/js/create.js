@@ -134,6 +134,7 @@ export async function create(template) {
   });
 }
 
+/** The name, with a number if another machine has it already. */
 function fresh(base) {
   const used = new Set((app.vms || []).map((v) => v.name.toLowerCase()));
   let n = base;
@@ -172,6 +173,7 @@ async function importHyperv(first) {
     h('div', { class: 'grid' },
       u.field('What it runs', u.select(s.guest, ['windows', 'linux', 'other'].map((g) => [g, u.guests[g]]), (g) => { s.guest = g; again(); })),
       u.field('Made for', u.select(s.arch, Object.entries(u.archs), (a) => { s.arch = a; again(); }, { disabled: x.config.boot.kind === 'bios' }))),
+    renamed(x.config.name),
     h('p', { class: 'quiet' }, x.disks.length ? `Copies ${x.disks.map(u.fileName).join(', ')}. The original stays as it is.` : 'It has no disk to copy.'),
     x.issues.map((i) => h('div', { class: 'notice', key: i }, i)),
     h('footer', null, button('Cancel', () => close()), h('button', { class: 'primary', disabled: s.busy }, 'Import'))), 'small');
@@ -180,6 +182,8 @@ async function importHyperv(first) {
   const id = r.id || (await finished(r.job))?.id;
   if (id) { app.view = 'machines'; app.selected = new Set([id]); u.toast('Imported.'); }
 }
+
+const renamed = (name) => fresh(name) !== name && h('p', { class: 'quiet' }, `There is already a machine with this name, so the copy is called "${fresh(name)}".`);
 
 export async function importMachine() {
   const folder = await u.pickPath({ title: 'Machine to import, from Boxolotl or Hyper-V', folder: true });
@@ -198,6 +202,7 @@ export async function importMachine() {
     const how = await u.dialog((close) => h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); close('copy'); } },
       h('h2', null, `Import "${x.config.name}"`),
       h('p', null, `${u.guests[x.config.guest]}, ${x.config.processor.count} processors, ${u.memory(x.config.memory.startup_mib)}`),
+      renamed(x.config.name),
       x.issues.map((i) => h('div', { class: 'notice' }, i)),
       h('footer', null, button('Cancel', () => close()), !x.already_here && button('Use it where it is', () => close('here')), h('button', { class: 'primary' }, 'Import a copy'))), 'small');
     if (!how) return;

@@ -1032,6 +1032,15 @@ impl Manager {
         Ok(())
     }
 
+    /// The name, with a number if another machine has it already. The window
+    /// tells people beforehand, by the same rule.
+    fn unused_name(&self, name: &str) -> Result<String> {
+        let all = self.0.paths.registry()?.machines.into_iter().filter_map(|m| VmDir(m.folder).load().ok());
+        let taken: Vec<String> = all.map(|c| c.name.to_lowercase()).collect();
+        let numbered = |i: u32| if i == 1 { name.to_owned() } else { format!("{name} {i}") };
+        Ok((1..).map(numbered).find(|n| !taken.contains(&n.to_lowercase())).unwrap())
+    }
+
     /// Hyper-V's files stay as they are: the disks are copied and converted.
     fn import_hyperv(&self, path: &Path, hints: Hints) -> Result<Value> {
         let file = match &hyperv::machines(path)[..] {
@@ -1042,6 +1051,7 @@ impl Manager {
         let mut f = hyperv::inspect(&file, hints)?;
         self.fit_hyperv(&mut f)?;
         let (mut c, disks) = (f.config, f.disks);
+        c.name = self.unused_name(&c.name)?;
         let dir = VmDir(unused(&self.0.paths.default_vm_folder()?, &safe_name(&c.name), Some("boxvm")));
         let mut total = 0;
         for (i, from) in &disks {
@@ -1099,6 +1109,7 @@ impl Manager {
         };
         if copy {
             unplug(&mut c);
+            c.name = self.unused_name(&c.name)?;
             // It may be the only one there is, so it stays what it was.
             return self.duplicate(dir, c, "Importing", "Created as a copy.".into(), false);
         }

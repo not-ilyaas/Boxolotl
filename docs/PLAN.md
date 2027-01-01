@@ -461,7 +461,8 @@ a row.
 - [ ] A new ready-made Fedora with a desktop lets such a port through by itself (test 27)
 - [ ] The overview says so when the machine's firewall blocks a port (test 27)
 - [ ] The same with Windows in QEMU
-- [ ] Ports open and close while the machine runs, and one that is taken is shown in the overview
+- [x] Ports open and close while the machine runs, and one that is taken is shown in the overview. Two
+      machines cannot have the same one (2027-01-01, test 32)
 - [ ] The machine is found without a guest agent, through macOS's list of addresses
 - [ ] A template from ready-made Linux makes a second machine that starts, and has its own host name,
       SSH keys and address while both run (test 28)
@@ -486,12 +487,16 @@ a row.
 - [ ] The same when the machine is off, or when that is turned off in Settings
 - [ ] The settings of a QEMU machine say that it only writes to the drive: on a Mac, QEMU calls `fsync` and
       never `F_FULLFSYNC` (written, test 32)
-- [ ] Windows still starts after `-mon`, which QEMU 11.1 calls deprecated, became `-qmp` (test 32)
+- [x] Windows still starts, with its screen and clipboard, now that `-qmp` replaces `-mon`, which QEMU
+      11.1 calls deprecated (2027-01-01, test 32)
 - [x] "Change size" makes the 64 GB disk of a machine 80 GB, and refuses to cut into its last partition
       (2027-01-01, test 31. It did not work before test 31)
 - [x] Debian takes the new space as the guide says: its swap partition moves to the end, then the system
       grows from 59 to 75 GB (2027-01-01)
-- [ ] A ready-made Ubuntu and Fedora take the new space by themselves at the next start
+- [x] A ready-made Ubuntu takes the new space by itself at the next start (2027-01-01, test 32: 77 GB)
+- [ ] The same with a ready-made Fedora
+- [x] An exported machine is imported as a copy, and the copy starts (2027-01-01, test 32)
+- [ ] A second copy gets a number behind its name (written, 0.1.0)
 - [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
       to start with a floppy
@@ -516,7 +521,7 @@ a row.
 - [ ] With a second Mac: replicate, test failover, failover and hand over
 - [ ] With a second Mac: move a running machine there
 - [ ] Killing a `boxolotl-vm` process is shown as an interruption and the machine starts again
-- [ ] Logging out saves machines, logging in starts them
+- [x] Logging out saves machines, logging in starts them (2027-01-01, test 32)
 
 ### 3. A release others can use
 

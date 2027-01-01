@@ -185,6 +185,11 @@ fn copies_are_independent() {
     assert_eq!(h.fails("vm.import", json!({"path": folder})).code, "exists");
     let back = h.job(&h.ask("vm.import", json!({"path": folder, "copy": true})))["id"].clone();
     assert_eq!(read(&h.disk(&back)), "origin");
+    // Two machines with one name could not be told apart.
+    let name = |id: &Value| h.get(id)["config"]["name"].as_str().unwrap().to_owned();
+    let third = h.job(&h.ask("vm.import", json!({"path": folder, "copy": true})))["id"].clone();
+    assert_eq!([name(&id), name(&back), name(&third)], ["Test", "Test 2", "Test 3"]);
+    h.ask("vm.delete", json!({"id": third}));
 
     let gone = h.ask("vm.delete", json!({"id": twin}));
     assert!(Path::new(gone["trash"].as_str().unwrap()).is_dir());
@@ -504,6 +509,9 @@ fn a_machine_from_hyper_v() {
     assert_eq!((&c["name"], &c["guest"], &c["drives"][0]["bus"]), (&json!("Old box"), &json!("windows"), &json!("ide")));
     assert_eq!(read(&h.disk(&r["id"])), "from-h");
     assert!(vhdx.is_file());
+    let again = h.job(&h.ask("vm.import", json!({"path": export, "guest": "windows"})));
+    assert_eq!(h.get(&again["id"])["config"]["name"], "Old box 2");
+    h.ask("vm.delete", json!({"id": again["id"]}));
     h.act(&r["id"], "start");
 
     // With two machines in the folder, one has to be chosen.
