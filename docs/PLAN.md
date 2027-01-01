@@ -483,8 +483,9 @@ a row.
 - [x] Ports open and close while the machine runs, and one that is taken is shown in the overview. Two
       machines cannot have the same one (2027-01-01, test 32)
 - [ ] The machine is found without a guest agent, through macOS's list of addresses
-- [ ] A template from ready-made Linux makes a second machine that starts, and has its own host name,
-      SSH keys and address while both run (test 28)
+- [x] A template from a ready-made Linux makes a second machine that starts (2027-01-01)
+- [x] That machine has its own host name and address while both run (2027-01-01, Fedora with a desktop)
+- [ ] It also has its own SSH keys
 - [x] A copy of a Debian that was installed by hand runs beside the original, with an address of its own
       (2026-12-31, test 28). Host name and SSH keys are the same in both, as described
 - [x] A template from a Debian that was installed by hand makes a machine that starts and has an address
@@ -513,7 +514,7 @@ a row.
 - [x] Debian takes the new space as the guide says: its swap partition moves to the end, then the system
       grows from 59 to 75 GB (2027-01-01)
 - [x] A ready-made Ubuntu takes the new space by itself at the next start (2027-01-01, test 32: 77 GB)
-- [ ] The same with a ready-made Fedora
+- [x] A new ready-made Fedora uses its whole disk by itself (2027-01-01)
 - [x] An exported machine is imported as a copy, and the copy starts (2027-01-01, test 32)
 - [x] A second copy gets a number behind its name (2027-01-01, 0.1.0)
 - [x] Real exports from Hyper-V are read like Hyper-V describes them (2027-01-01, Windows 11 build 26300): a
@@ -531,13 +532,13 @@ a row.
       In tests 3 and 4 the firmware hung, like that of every new machine for Intel with UEFI and QEMU 11.2:
       this version comes without a template for the firmware's variables, and an empty file is not enough.
       Boxolotl writes its headers now
-- [ ] A QEMU machine whose adapter has no switch does not complain. In test 5, Debian's driver waited for
-      packets that QEMU kept ("transmit queue 0 timed out"). The adapter's link is down now, like without a
-      cable
+- [x] A QEMU machine whose adapter has no switch does not complain (2027-01-01, test 6). Before, Debian's
+      driver waited for packets that QEMU kept ("transmit queue 0 timed out"). The adapter's link is down
+      now, like without a cable
 - [ ] Secure Boot for Intel really checks what starts. QEMU's firmware comes without keys, so it lets
       everything start. Boxolotl would have to put Microsoft's certificates into its variables
-- [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image). Before test 32, QEMU refused
-      to start with a floppy
+- [x] An old system starts from a BIOS: FreeDOS 1.4 from its LiveCD (2027-01-01, 0.2.0 test 5 or 6)
+- [ ] One starts from a floppy. Before test 32, QEMU refused to start with a floppy
 - [x] macOS 26: machines on an external switch get an address from the router (2026-12-31, test 23). In
       test 21, Debian got none within a minute after its VLAN was taken away. In test 22 it did not start:
       macOS 27 lists the connections of the Mac for every program, and Boxolotl took that for the
@@ -554,7 +555,7 @@ a row.
 - [x] It goes on after a restart in the middle (2026-12-31, test 25: Fedora)
 - [x] Fedora installs its desktop and starts it (2026-12-31, test 24: about 10 minutes)
 - [x] A ready-made Fedora starts and takes the user and the password (2026-12-31, test 24)
-- [ ] macOS 26: this Mac and a machine on an internal switch reach each other
+- [x] macOS 26: this Mac and two machines on an internal switch reach each other (2027-01-01, macOS 27.2)
 - [ ] A limit on a drive or an adapter works while the machine runs
 - [ ] With a second Mac: replicate, test failover, failover and hand over
 - [ ] With a second Mac: move a running machine there

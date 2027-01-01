@@ -16,7 +16,7 @@ real hardware, see [PLAN.md](PLAN.md).
 | Rename, notes, settings | Yes | |
 | Copies of a prepared machine | Yes | As templates. Hyper-V Manager needs an export and an import for that |
 | Export, import in place, import a copy | Yes | Boxolotl's own folder format |
-| Import from Hyper-V | Yes | Settings (`.vmcx` and the older `.xml`) and disks. Not checkpoints or saved memory. Real exports of Windows 11 give the right settings and disks, and a generation 1 machine started on a Mac |
+| Import from Hyper-V | Yes | Settings (`.vmcx` and the older `.xml`) and disks. Not checkpoints or saved memory. Real exports of Windows 11 give the right settings and disks, and machines of both generations started on a Mac |
 | Move the machine or its storage | Yes | While it is off |
 | Live migration | Partly | The disks move while it runs. Then QEMU machines pause and go on, Apple's shut down and start over there |
 | Replica: recovery points, test, planned and unplanned failover, reverse | Yes | Over SSH. Every 1 minute to 1 day, up to 24 hourly states. One replica for each machine |

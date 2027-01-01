@@ -1,6 +1,6 @@
 <h1>Disks and Hyper-V</h1>
 <p class="lead">Make a disk larger, get space back, and bring machines over from Hyper-V.</p>
-<div class="note"><p><b>Mostly not tried on a real Mac yet.</b> Making a disk larger works there. The other disk tools and the import have only passed their automatic tests, so have a copy first. <a href="problems.html#tell">Tell us</a> how it went.</p></div>
+<div class="note"><p><b>Not all of this has been tried on a real Mac.</b> Making a disk larger and the import from Hyper-V work there. The other disk tools have only passed their automatic tests, so have a copy first. <a href="problems.html#tell">Tell us</a> how it went.</p></div>
 
 <h2 id="larger">Make a disk larger</h2>
 <ol>
@@ -10,7 +10,7 @@
   <li>Start the machine. Its system has to take the new space:</li>
 </ol>
 <div class="scroll" tabindex="0" role="region" aria-label="How each system takes the new space"><table>
-  <tr><th scope="row">Ready-made Ubuntu and Fedora</th><td>By themselves, when they start. <em>Fedora has not been tried yet.</em></td></tr>
+  <tr><th scope="row">Ready-made Ubuntu and Fedora</th><td>By themselves, when they start. <em>With Fedora, this has only been tried for a new machine.</em></td></tr>
   <tr><th scope="row">Linux that you installed yourself</th><td>With <a href="#linux">a few commands</a>.</td></tr>
   <tr><th scope="row">Windows</th><td>With <b>Extend Volume</b> in Disk Management. That <a href="https://learn.microsoft.com/en-us/windows-server/storage/disk-management/extend-a-basic-volume">only works</a> when the new space is right behind the volume. If a recovery partition is in between, make a second volume there.</td></tr>
   <tr><th scope="row">macOS</th><td>Not easily, because its recovery partition is in between. Choose enough space when you make the machine.</td></tr>
