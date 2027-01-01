@@ -1,14 +1,38 @@
 <h1>Disks and Hyper-V</h1>
 <p class="lead">Make a disk larger, get space back, and bring machines over from Hyper-V.</p>
-<div class="note"><p><b>Tested, but not on a real Mac yet.</b> The disk tools and the import pass their automatic tests. Nobody has tried them with real machines on a Mac so far, so have a copy first. <a href="problems.html#tell">Tell us</a> how it went.</p></div>
+<div class="note"><p><b>Mostly not tried on a real Mac yet.</b> Making a disk larger works there. The other disk tools and the import have only passed their automatic tests, so have a copy first. <a href="problems.html#tell">Tell us</a> how it went.</p></div>
 
 <h2 id="larger">Make a disk larger</h2>
 <ol>
   <li>Shut the machine down.</li>
   <li>On the <b>Disks</b> page, choose its disk and press <b>Change size</b>. This needs test version 31 or newer.</li>
-  <li>Start the machine, and enlarge the partition there: in Windows with Disk Management, in Linux with its own tools. Until then, the system does not see the new space.</li>
+  <li>Type the new size as a whole, not what you want to add.</li>
+  <li>Start the machine. Its system has to take the new space:</li>
 </ol>
-<p>A disk can also become smaller, but only if its last partition leaves room.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="How each system takes the new space"><table>
+  <tr><th scope="row">Ready-made Ubuntu and Fedora</th><td>By themselves, when they start. <em>Not tried on a real Mac yet.</em></td></tr>
+  <tr><th scope="row">Linux that you installed yourself</th><td>With <a href="#linux">a few commands</a>.</td></tr>
+  <tr><th scope="row">Windows</th><td>With <b>Extend Volume</b> in Disk Management. That <a href="https://learn.microsoft.com/en-us/windows-server/storage/disk-management/extend-a-basic-volume">only works</a> when the new space is right behind the volume. If a recovery partition is in between, make a second volume there.</td></tr>
+  <tr><th scope="row">macOS</th><td>Not easily, because its recovery partition is in between. Choose enough space when you make the machine.</td></tr>
+</table></div>
+<p>A larger disk takes no more space on your Mac until the machine fills it.</p>
+<p>A disk can only become smaller if its last partition leaves room. Most systems fill the whole disk, so Boxolotl refuses then.</p>
+
+<h2 id="linux">Take the new space in Linux</h2>
+<p>This example is a Debian on <code>/dev/vda3</code> whose disk became 16 GB larger. It is for a system on an ext4 partition. Put your own numbers in, and take a <a href="checkpoints.html">checkpoint</a> first.</p>
+<ol>
+  <li><p>See how the disk is divided. The system is usually on the largest partition:</p>
+    <div class="command"><code>sudo sfdisk -l /dev/vda</code></div></li>
+  <li><p>Debian puts a swap partition behind the system, which is in the way. Here it is number 4. Move it back by what you added:</p>
+    <div class="command"><code>sudo swapoff -a</code></div>
+    <div class="command"><code>echo '+16G,' | sudo sfdisk --no-reread --move-data -N 4 /dev/vda</code></div>
+    <p>Leave this step out if no partition starts behind the system's.</p></li>
+  <li><p>Enlarge the system's partition, here number 3, by the same size:</p>
+    <div class="command"><code>echo ',+16G' | sudo sfdisk --no-reread -N 3 /dev/vda</code></div></li>
+  <li><p>Restart the machine, and let the file system fill its partition:</p>
+    <div class="command"><code>sudo resize2fs /dev/vda3</code></div></li>
+</ol>
+<p class="small">"Re-reading the partition table failed" is normal here, and the restart takes care of it. If your user may not use <code>sudo</code>, run <code>su -</code> first and leave <code>sudo</code> out.</p>
 
 <h2 id="space">Get space back</h2>
 <p>A disk only takes the space that the machine has used. It does not shrink by itself when you delete files in the machine. Shut it down and press <b>Compact</b> on the Disks page.</p>

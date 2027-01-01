@@ -185,25 +185,29 @@ pub fn resize_raw(path: &Path, size: u64) -> Result<()> {
 
 /// Refuses to cut a disk down to `size` when something is behind that.
 pub(super) fn require_free(d: &mut dyn BlockSource, sector: u32, size: u64) -> Result<()> {
-    let end = data_end(d, u64::from(sector))?;
+    let sector = u64::from(sector);
+    let gpt = gpt_end(d, sector)?;
+    // A partition can be empty at its end, but its file system breaks without that part.
+    let partition = match gpt {
+        Some(end) => end,
+        None => mbr_end(d, sector)?,
+    };
+    let (end, why) = if partition > size {
+        (partition, "its last partition reaches that far. Make that partition smaller in the machine first.")
+    } else if gpt.is_some() {
+        return Ok(());
+    } else {
+        (data_end(d)?, "there is data up to there.")
+    };
     if size >= end {
         return Ok(());
     }
-    Err(Error::new(
-        "in_use",
-        format!(
-            "The disk is in use up to {:.1} GB. Shrink the partition inside the VM first.",
-            end as f64 / super::GIB as f64
-        ),
-    ))
+    let least = end.min(d.size()).div_ceil(super::GIB);
+    Err(Error::new("in_use", format!("This disk cannot be smaller than {least} GB, because {why}")))
 }
 
-/// Where the used part of the disk ends. With a GPT that is the end of the last
-/// partition plus room for the backup table; otherwise the last non-zero byte.
-fn data_end(d: &mut dyn BlockSource, sector: u64) -> Result<u64> {
-    if let Some(end) = gpt_end(d, sector)? {
-        return Ok(end);
-    }
+/// Where the last byte is that is not zero.
+fn data_end(d: &mut dyn BlockSource) -> Result<u64> {
     let mut spots = Vec::new();
     let mut at = 0;
     while let Some(next) = d.next_data(at)? {
@@ -222,6 +226,7 @@ fn data_end(d: &mut dyn BlockSource, sector: u64) -> Result<u64> {
     Ok(0)
 }
 
+/// Where the last partition in a GPT ends, with room for the backup table behind it.
 fn gpt_end(d: &mut dyn BlockSource, sector: u64) -> Result<Option<u64>> {
     let len = d.size();
     if len < 34 * sector {
@@ -253,6 +258,22 @@ fn gpt_end(d: &mut dyn BlockSource, sector: u64) -> Result<Option<u64>> {
         .unwrap_or(1 + spare);
     // The backup table and header follow the last partition.
     Ok(last.checked_add(1 + spare).and_then(|s| s.checked_mul(sector)))
+}
+
+/// Where the last partition in an older partition table ends, or 0 without one.
+fn mbr_end(d: &mut dyn BlockSource, sector: u64) -> Result<u64> {
+    let mut h = [0u8; 512];
+    if d.size() < 512 {
+        return Ok(0);
+    }
+    d.read_at(0, &mut h)?;
+    let parts: Vec<_> = h[446..510].as_chunks::<16>().0.iter().filter(|p| p[4] != 0).collect();
+    // A file system without partitions has the same mark, but other bytes here.
+    if h[510..] != [0x55, 0xAA] || parts.iter().any(|p| p[0] & 0x7F != 0) {
+        return Ok(0);
+    }
+    let u32_at = |p: &[u8; 16], o: usize| u64::from(u32::from_le_bytes(p[o..o + 4].try_into().unwrap()));
+    Ok(parts.iter().map(|p| (u32_at(p, 8) + u32_at(p, 12)) * sector).max().unwrap_or(0))
 }
 
 /// Gives the space of zero-filled ranges back to the Mac. Returns bytes freed.
@@ -340,4 +361,66 @@ pub(crate) fn zero(f: &mut File, offset: u64, len: u64) -> Result<()> {
         left -= n;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZE: u64 = 64 * MIB;
+
+    /// Tries to cut a disk down to `size`. Says why not, or that it worked.
+    fn cut(name: &str, size: u64, fill: impl Fn(&mut File)) -> String {
+        let p = std::env::temp_dir().join(format!("boxolotl-cut-{name}-{}-{size}", std::process::id()));
+        let mut f = File::create(&p).unwrap();
+        f.set_len(SIZE).unwrap();
+        fill(&mut f);
+        let said = resize_raw(&p, size).map_or_else(|e| e.to_string(), |()| "worked".into());
+        let now = p.metadata().unwrap().len();
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(now, if said == "worked" { size } else { SIZE });
+        said
+    }
+
+    fn put(f: &mut File, at: u64, bytes: &[u8]) {
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.write_all(bytes).unwrap();
+    }
+
+    #[test]
+    fn a_disk_keeps_its_last_partition_even_where_it_is_empty() {
+        // One partition from 1 to 40 MB, with nothing in it.
+        let mbr = |status: u8| {
+            move |f: &mut File| {
+                let mut part = [0u8; 16];
+                (part[0], part[4]) = (status, 0x83);
+                part[8..12].copy_from_slice(&2048u32.to_le_bytes());
+                part[12..].copy_from_slice(&(39 * 2048u32).to_le_bytes());
+                put(f, 446, &part);
+                put(f, 510, &[0x55, 0xAA]);
+            }
+        };
+        assert!(cut("mbr", 39 * MIB, mbr(0x80)).contains("last partition reaches that far"));
+        assert_eq!(cut("mbr", 40 * MIB, mbr(0x80)), "worked");
+        // Not a partition: a file system without a table has its program there.
+        assert_eq!(cut("code", 39 * MIB, mbr(0x12)), "worked");
+
+        let gpt = |f: &mut File| {
+            let mut head = [0u8; 92];
+            head[..8].copy_from_slice(b"EFI PART");
+            head[72..80].copy_from_slice(&2u64.to_le_bytes());
+            head[80..84].copy_from_slice(&128u32.to_le_bytes());
+            head[84..88].copy_from_slice(&128u32.to_le_bytes());
+            put(f, 512, &head);
+            let mut part = [1u8; 128];
+            part[40..48].copy_from_slice(&(40 * 2048u64 - 34).to_le_bytes());
+            put(f, 1024, &part);
+        };
+        assert!(cut("gpt", 39 * MIB, gpt).contains("last partition reaches that far"));
+        assert_eq!(cut("gpt", 40 * MIB, gpt), "worked");
+
+        let data = |f: &mut File| put(f, 40 * MIB - 1, &[7]);
+        assert!(cut("data", 39 * MIB, data).contains("there is data up to there"));
+        assert_eq!(cut("data", 40 * MIB, data), "worked");
+    }
 }

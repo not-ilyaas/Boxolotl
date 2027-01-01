@@ -486,6 +486,11 @@ a row.
 - [ ] The same when the machine is off, or when that is turned off in Settings
 - [ ] QEMU on a Mac flushes with `fsync` only, so "Write to the disk itself" is no safer there than "Write
       to the drive". Say so in the settings, or find another way
+- [x] "Change size" makes the 64 GB disk of a machine 80 GB, and refuses to cut into its last partition
+      (2027-01-01, test 31. It did not work before test 31)
+- [x] Debian takes the new space as the guide says: its swap partition moves to the end, then the system
+      grows from 59 to 75 GB (2027-01-01)
+- [ ] A ready-made Ubuntu and Fedora take the new space by themselves at the next start
 - [ ] A machine exported from Hyper-V, with its `.vmcx` file, is imported and starts
 - [ ] An old system starts from a BIOS (try FreeDOS from a floppy or ISO image)
 - [x] macOS 26: machines on an external switch get an address from the router (2026-12-31, test 23). In

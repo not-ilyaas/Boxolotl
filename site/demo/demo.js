@@ -548,7 +548,7 @@
     },
     'disk.resize': (w, p) => {
       const d = notInUse(w, p.path);
-      if (p.size_gib * GIB < d.allocated) fail('invalid', `The disk holds ${Math.ceil(d.allocated / GIB)} GB already, so it cannot get that small.`);
+      if (p.size_gib * GIB < d.allocated) fail('in_use', `This disk cannot be smaller than ${Math.ceil(d.allocated / GIB)} GB, because there is data up to there.`);
       return work(w, `Resizing ${fileName(p.path)}`, 900, () => { d.virtual_size = p.size_gib * GIB; });
     },
     'disk.compact': (w, p) => { const d = notInUse(w, p.path); return work(w, `Compacting ${fileName(p.path)}`, 1800, () => { const freed = Math.round(d.allocated * 0.12); d.allocated -= freed; return { freed }; }); },

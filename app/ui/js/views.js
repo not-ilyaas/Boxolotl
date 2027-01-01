@@ -88,9 +88,10 @@ async function convertDisk() {
 }
 async function growDisk() {
   const now = Math.ceil(shown.virtual_size / 2 ** 30);
-  const size = Number(await u.ask('Change the size', now, { label: 'New size in GB', yes: 'Change', text: 'Making a disk smaller only works when its last partition leaves room.' }));
+  const used = shown.layout === 'fixed' ? '' : `This disk only takes the space that the machine has used, now ${u.bytes(shown.allocated)}. `;
+  const size = Math.round(parseFloat(await u.ask('Change the size', now, { label: 'New size in GB', yes: 'Change', text: `${used}A disk can only get smaller where its last partition leaves room, and most systems fill the whole disk.` })));
   if (size && size < now && !(await u.confirm('Make this disk smaller?', 'Have a copy of it first. A mistake in its partitions costs data.', 'Make it smaller'))) return;
-  if (size && size !== now) await run('disk.resize', { path: shown.path, size_gib: size }, () => 'Size changed. Now enlarge the partition in the guest.');
+  if (size && size !== now) await run('disk.resize', { path: shown.path, size_gib: size }, () => (size < now ? 'The disk is smaller now.' : 'The disk is larger now. If the machine does not see the new space, enlarge its partition.'));
 }
 
 async function mergeDisk() {
