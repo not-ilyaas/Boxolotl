@@ -67,7 +67,7 @@ function show() {
   const how = can ? 'Boxolotl loads the new version and tries it, and then opens again with it.' : 'Download the new version, shut down your machines, and install it like this one.';
   return u.dialog((close) => h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); close(); (can ? install : page)(); } },
     h('h2', null, `Boxolotl ${n.version} is out`),
-    a && h('p', null, `You have ${a.version}${a.test ? `, test ${a.test}` : ''}. ${how} Your machines and settings stay.`),
+    a && h('p', null, `You have ${u.version(a)}. ${how} Your machines and settings stay.`),
     n.notes && h('div', { class: 'news', tabindex: '0' }, plain(n.notes)),
     h('footer', null, button('Close', () => close()), can && button('Open the download page', page), h('button', { class: 'primary' }, can ? 'Install' : 'Open the download page'))));
 }

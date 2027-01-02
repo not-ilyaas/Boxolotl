@@ -178,6 +178,9 @@ export const number = (value, set, props = {}) => h('input', {
   oninput: (e) => { set(e.target.value === '' ? 0 : Number(e.target.value)); redraw(); },
 });
 
+/** What people call the Boxolotl that `about` describes. */
+export const version = (about) => `${about.version}${about.test ? ` beta ${about.test}` : ''}`;
+
 /** The same rule as in the core: only a NAT switch needs them. */
 export const ports = (c) => c.nics.filter((n) => app.switches.find((w) => w.id === n.switch)?.kind === 'nat').flatMap((n) => n.forwards);
 /** Where people find a port of this Mac. */

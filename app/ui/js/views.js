@@ -149,7 +149,7 @@ function about() {
   const a = app.about;
   if (!a) return null;
   const facts = [
-    ['Version', `${a.version}${a.test ? `, test ${a.test}` : ''}`],
+    ['Version', u.version(a)],
     ['Built', a.built_ms ? date(a.built_ms) : 'Developer build'],
     ['Commit', a.commit?.replace(/\+$/, ', with later changes')],
     ['Compiler', a.compiler],
@@ -172,6 +172,8 @@ export function settings() {
     s[key] && button('Use the default', () => { s[key] = null; save(); }, { class: 'quiet' }), button('Choose', async () => { const x = await u.pickPath({ title: label, folder: true }); if (x) { s[key] = x; save(); } })));
   const flag = (key, label, hint) => u.toggle(label, s[key], (x) => { s[key] = x; save(); }, { hint });
   const i = app.info;
+  const beta = s.beta_updates ?? p.beta_updates;
+  const choose = (x) => { if (x !== beta) { s.beta_updates = x; save(); u.redraw(); } };
   return page('Settings', null,
     h('section', null, h('h2', null, 'Theme'), h('div', { class: 'kinds theme', role: 'radiogroup', 'aria-label': 'Theme' }, [['light', 'Light'], ['dark', 'Dark']].map(([t, l]) => h('button', {
       type: 'button', role: 'radio', 'aria-checked': u.theme() === t, onclick: () => u.setTheme(t),
@@ -180,9 +182,15 @@ export function settings() {
     h('section', null, h('h2', null, 'Behaviour'),
       u.toggle('Start machines at login', p.start_at_login, (x) => { p.start_at_login = x; save(); }, { hint: 'Each machine says in its own settings whether it wants to.' }),
       flag('keep_awake', 'Keep the Mac awake while a machine runs', 'Also on battery. The screen may still turn off, and closing the lid still puts the Mac to sleep.'),
-      flag('check_updates', 'Tell me when a new version is out', 'Asks GitHub once a day. Like every website, GitHub sees this Mac\'s address on the internet, but nothing about you or your machines.'),
       flag('confirm_turn_off', 'Ask before turning off or resetting'),
       flag('capture_system_keys', 'Send shortcuts like \u2318Tab to the guest', 'While a machine\'s window is in front. With Windows and other QEMU machines, macOS keeps some for itself, like \u2318Tab.')),
+    h('section', null, h('h2', null, 'Updates'),
+      flag('check_updates', 'Tell me when a new version is out', 'Asks GitHub once a day. Like every website, GitHub sees this Mac\'s address on the internet, but nothing about you or your machines.'),
+      // An older Boxolotl on another Mac has no such choice.
+      beta !== undefined && h('div', { class: 'field' }, h('span', { id: 'channel' }, 'Versions'),
+        h('div', { class: 'kinds theme', role: 'radiogroup', 'aria-labelledby': 'channel' }, [[false, 'Release'], [true, 'Beta']].map(([x, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': beta === x, onclick: () => choose(x) }, l))),
+        h('small', null, beta ? 'Also versions that are still being tested. They bring new things earlier, but more can go wrong. Keep a copy of what matters to you.'
+          : `Only finished versions.${!app.host && app.about?.test ? ` You keep ${u.version(app.about)} until a newer one is finished.` : ''}`))),
     h('section', null, h('h2', null, 'Engines'), h('dl', null, [
       ['Apple Virtualization', i?.preview ? 'Preview: machines are simulated on this computer' : i?.apple ? 'Ready' : i?.apple_reason],
       ['QEMU', i?.qemu || 'Not installed. For Windows and other processor types: brew install qemu'],

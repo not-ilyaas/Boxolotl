@@ -301,8 +301,11 @@ would destroy the machine's disks. Until then nobody sees it, which should get b
 
 - At most once a day, when the window is open, and never when that is off in Settings.
   The request holds nothing about the Mac or its machines.
-- A version counts when its name is `v1.2.3` or `v1.2.3-test.4` and its package is there.
-  Whoever has a finished version hears nothing of test versions.
+- A version counts when its name is `v1.2.3` or `v1.2.3-test.4` and its package is there. People
+  see the second one as "1.2.3 beta 4".
+- Settings has the choice between Release and Beta (`beta_updates`). Without a choice, only
+  those hear of betas who have one. After a change it asks again at once, and a beta that it
+  knows already is no longer offered with Release. Nobody is sent back to an older version.
 - The app shows the notes. It builds the addresses of the page and the download itself, so
   the list cannot send anybody elsewhere.
 - Without internet it stays silent. "Check for a new version" says what is wrong.
@@ -575,6 +578,8 @@ a row.
 - [x] The code is under the Apache License 2.0, and the app holds the licences of its parts
 - [x] "Check for a new version" finds a newer one, and its button opens the page (2027-01-01: test 32 found 0.1.0)
 - [ ] The notice also comes by itself
+- [ ] Settings has the choice between Release and Beta: with Beta, 0.2.0 or newer finds a test version, and
+      with Release it does not
 - [x] Updates that install themselves (2027-01-01, 0.2.0 test 1 to test 2): macOS lets Boxolotl replace itself
 - [x] After such an update the machines start, and Restart refuses while one is on (2027-01-01, Linux and Windows)
 - Measured goals: window ready in under 1 second, a start request reaches the engine in under 300 ms, a checkpoint pauses a disk-only machine for under 200 ms, idle app under 1% processor

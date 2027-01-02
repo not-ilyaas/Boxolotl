@@ -26,7 +26,7 @@
   function newMac(name, home, processors, memory, address) {
     return {
       name, home, processors, memory, address, machines: [], switches: [copyOf(NAT)], events: [], jobs: [], templates: [], files: new Map(), usb: [], atLogin: true,
-      settings: { capture_system_keys: false, check_updates: true, confirm_turn_off: true, disk_folder: null, keep_awake: true, qemu_path: null, vm_folder: null },
+      settings: { beta_updates: null, capture_system_keys: false, check_updates: true, confirm_turn_off: true, disk_folder: null, keep_awake: true, qemu_path: null, vm_folder: null },
     };
   }
   const here = newMac('Anna\u2019s Mac', '/Users/anna', 12, 32768, '192.168.1.20');
@@ -324,7 +324,7 @@
         interfaces: [{ id: 'en0', label: 'Wi-Fi', in_use: true }, { id: 'en5', label: 'USB Ethernet', in_use: false }],
       };
     },
-    'host.settings': (w) => ({ settings: w.settings, start_at_login: w.atLogin, vm_folder: vmFolder(w), disk_folder: diskFolder(w) }),
+    'host.settings': (w) => ({ settings: w.settings, start_at_login: w.atLogin, vm_folder: vmFolder(w), disk_folder: diskFolder(w), beta_updates: false }),
     'host.save_settings': (w, p) => { w.settings = p.settings; w.atLogin = p.start_at_login; },
 
     'jobs.list': (w) => w.jobs.map(jobView),

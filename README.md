@@ -102,6 +102,7 @@ boxolotl import ~/Exports/Server --guest windows     # from Hyper-V
 boxolotl replicate web me@studio.local --every 15
 boxolotl send web me@studio.local                    # move it there
 boxolotl update                                      # is a newer version out? --install gets it
+boxolotl update --channel beta                       # also hear of versions that are still being tested
 boxolotl --help
 ```
 

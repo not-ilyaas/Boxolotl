@@ -131,6 +131,14 @@ fn new_versions() {
     let said = h.ok(&["update"]);
     assert_eq!(said, "Boxolotl 99.0.0 is out: https://github.com/not-ilyaas/Boxolotl/releases/tag/v99.0.0\n");
     assert_eq!(h.json(&["update"])["update"]["notes"], "Better");
+    // Betas are only for those who want them, and it remembers who does.
+    list("v99.0.0-test.1");
+    assert_eq!(h.ok(&["update"]), "You have the newest version.\n");
+    assert!(h.ok(&["update", "--channel", "beta"]).starts_with("Boxolotl 99.0.0 beta 1 is out: "));
+    assert!(h.ok(&["update"]).starts_with("Boxolotl 99.0.0 beta 1 is out: "));
+    assert_eq!(h.ok(&["update", "--channel", "release"]), "You have the newest version.\n");
+    assert!(h.run(&["update", "--channel", "nightly"]).unwrap_err().contains("release or beta"));
+    list("v99.0.0");
     // This one is not in an app.
     assert!(h.run(&["update", "--install"]).unwrap_err().contains("not installed as an app"));
 }

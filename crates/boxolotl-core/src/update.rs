@@ -36,6 +36,8 @@ pub struct Update {
 #[serde(default)]
 struct Known {
     checked_ms: u64,
+    /// Whether that was also for beta versions.
+    beta: Option<bool>,
     newest: Option<Update>,
     /// The user closed the message about this one.
     hidden: Option<String>,
@@ -89,16 +91,29 @@ fn update(tag: &str, notes: &str, sum: Option<&str>) -> Option<Update> {
     })
 }
 
-/// The newest version in GitHub's list that is newer than ours. Test versions
-/// are only for people who have one.
-fn newest(list: &str, mine: Number) -> Result<Option<Update>> {
+/// Whether beta versions are offered, too. That is the user's choice.
+pub fn beta(paths: &Paths) -> Result<bool> {
+    wants_beta(paths, mine())
+}
+
+fn wants_beta(paths: &Paths, mine: Number) -> Result<bool> {
+    Ok(paths.settings()?.beta_updates.unwrap_or(mine.3 != FINISHED))
+}
+
+/// Whether a version is worth telling. Nobody is sent back to an older one.
+fn fits(n: Number, mine: Number, beta: bool) -> bool {
+    n > mine && (beta || n.3 == FINISHED)
+}
+
+/// The newest version in GitHub's list that is newer than ours.
+fn newest(list: &str, mine: Number, beta: bool) -> Result<Option<Update>> {
     let all: Vec<Value> =
         serde_json::from_str(list).map_err(|_| Error::new("download", "GitHub sent something unexpected. Try again later."))?;
-    let good = |r: &&Value| r["draft"] != true && (r["prerelease"] != true || mine.3 != FINISHED);
+    let good = |r: &&Value| r["draft"] != true && (r["prerelease"] != true || beta);
     let found = all.iter().filter(good).filter_map(|r| {
         let file = r["assets"].as_array()?.iter().find(|a| a["name"] == PACKAGE && a["state"] == "uploaded")?;
         let tag = r["tag_name"].as_str()?;
-        let n = number(tag).filter(|n| *n > mine && (n.3 == FINISHED || mine.3 != FINISHED))?;
+        let n = number(tag).filter(|n| fits(*n, mine, beta))?;
         Some((n, update(tag, r["body"].as_str().unwrap_or(""), file["digest"].as_str())?))
     });
     Ok(found.max_by_key(|(n, _)| *n).map(|(_, u)| u))
@@ -155,9 +170,10 @@ fn change(paths: &Paths, f: impl FnOnce(&mut Known)) -> Result<()> {
 /// The version that was found last, if it is this one and can be installed.
 pub fn wanted(paths: &Paths, tag: &str) -> Result<Update> {
     Place::here()?;
+    let beta = beta(paths)?;
     known(paths)
         .newest
-        .filter(|u| u.tag == tag && u.sha256.is_some() && number(tag).is_some_and(|n| n > mine()))
+        .filter(|u| u.tag == tag && u.sha256.is_some() && number(tag).is_some_and(|n| fits(n, mine(), beta)))
         .ok_or_else(|| Error::state("Look for new versions again first."))
 }
 
@@ -203,13 +219,14 @@ fn remember(paths: &Paths, tag: &str, worked: bool) -> Result<()> {
 }
 
 fn look(paths: &Paths, now: bool, mine: Number, time: u64, list: impl FnOnce() -> Result<String>) -> Result<Answer> {
-    let wanted = paths.settings()?.check_updates;
+    let (wanted, beta) = (paths.settings()?.check_updates, wants_beta(paths, mine)?);
     let mut known = known(paths);
-    let old = known.checked_ms > time || time - known.checked_ms >= DAY_MS;
+    // After another choice, the last answer says too little.
+    let old = known.checked_ms > time || time - known.checked_ms >= DAY_MS || known.beta != Some(beta);
     if now || (wanted && old) {
-        match list().and_then(|l| newest(&l, mine)) {
+        match list().and_then(|l| newest(&l, mine, beta)) {
             Ok(n) => {
-                change(paths, |k| (k.checked_ms, k.newest) = (time, n.clone()))?;
+                change(paths, |k| (k.checked_ms, k.beta, k.newest) = (time, Some(beta), n.clone()))?;
                 known.newest = n;
             }
             Err(e) if now => return Err(e),
@@ -217,8 +234,8 @@ fn look(paths: &Paths, now: bool, mine: Number, time: u64, list: impl FnOnce() -
             Err(_) => {}
         }
     }
-    // It may have been installed since.
-    let update = known.newest.filter(|u| (wanted || now) && number(&u.tag).is_some_and(|n| n > mine));
+    // It may have been installed since, or the choice is another one now.
+    let update = known.newest.filter(|u| (wanted || now) && number(&u.tag).is_some_and(|n| fits(n, mine, beta)));
     let hidden = update.as_ref().is_some_and(|u| known.hidden.as_ref() == Some(&u.tag));
     Ok(Answer { update, hidden, ..Answer::default() })
 }
@@ -253,8 +270,9 @@ mod tests {
             "html_url": "https://example.org/elsewhere", "assets": [{"name": PACKAGE, "state": "uploaded"}],
         })
     }
+    /// What somebody hears who never chose between release and beta.
     fn tag(list: &[Value], mine: Number) -> Option<String> {
-        newest(&json!(list).to_string(), mine).unwrap().map(|u| u.tag)
+        newest(&json!(list).to_string(), mine, mine.3 != FINISHED).unwrap().map(|u| u.tag)
     }
 
     #[test]
@@ -282,10 +300,50 @@ mod tests {
             r[key] = value;
             assert_eq!(tag(&[r], TEST_30), None, "{key}");
         }
-        assert!(newest("<html>", DONE).is_err());
-        let u = newest(&json!([release("v0.1.0-test.31")]).to_string(), TEST_30).unwrap().unwrap();
-        assert_eq!((u.version.as_str(), u.notes.as_str()), ("0.1.0, test 31", "- **New:** things"));
+        assert!(newest("<html>", DONE, false).is_err());
+        let u = newest(&json!([release("v0.1.0-test.31")]).to_string(), TEST_30, true).unwrap().unwrap();
+        assert_eq!((u.version.as_str(), u.notes.as_str()), ("0.1.0 beta 31", "- **New:** things"));
         assert_eq!(u.url, "https://github.com/not-ilyaas/Boxolotl/releases/tag/v0.1.0-test.31");
+    }
+
+    #[test]
+    fn release_or_beta_is_the_users_choice() {
+        let root = std::env::temp_dir().join(format!("boxolotl-channel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = Paths::at(root.clone());
+        paths.ensure().unwrap();
+        let asked = std::cell::Cell::new(0);
+        let list = || {
+            asked.set(asked.get() + 1);
+            Ok(json!(["v0.1.1", "v0.2.0-test.2", "v0.2.0-test.1", "v0.1.0"].map(release)).to_string())
+        };
+        let offline = || Err(Error::new("download", "no internet"));
+        let time = 5 * DAY_MS;
+        let heard = |mine: Number| look(&paths, false, mine, time, list).unwrap().update.map(|u| u.tag);
+        let choose = |beta: bool| {
+            let mut s = paths.settings().unwrap();
+            s.beta_updates = Some(beta);
+            write_json(&paths.settings_file(), &s).unwrap();
+        };
+
+        assert_eq!((heard(DONE).as_deref(), asked.get()), (Some("v0.1.1"), 1));
+        // It does not wait for the next day, but it does not ask every time either.
+        choose(true);
+        assert_eq!((heard(DONE).as_deref(), asked.get()), (Some("v0.2.0-test.2"), 2));
+        assert_eq!((heard(DONE).as_deref(), asked.get()), (Some("v0.2.0-test.2"), 2));
+        // The beta that it knows is gone at once, also without internet.
+        choose(false);
+        assert!(look(&paths, false, DONE, time, offline).unwrap().update.is_none());
+        assert_eq!((heard(DONE).as_deref(), asked.get()), (Some("v0.1.1"), 3));
+        // Whoever has a beta keeps it until a newer version is finished.
+        assert_eq!(heard((0, 2, 0, 1)), None);
+        assert_eq!(heard((0, 1, 1, 3)).as_deref(), Some("v0.1.1"));
+        choose(true);
+        assert_eq!(heard((0, 2, 0, 1)).as_deref(), Some("v0.2.0-test.2"));
+        // A finished version is for everybody.
+        let both = json!(["v0.2.0", "v0.2.0-test.2"].map(release)).to_string();
+        assert_eq!(newest(&both, (0, 2, 0, 1), true).unwrap().unwrap().tag, "v0.2.0");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

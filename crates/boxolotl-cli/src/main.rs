@@ -85,6 +85,9 @@ Boxolotl: virtual machines on your Mac
   boxolotl events                        boxolotl host
   boxolotl update                        Is a newer Boxolotl out? Asks GitHub
   boxolotl update --install              Install it. Machines have to be off or saved
+  boxolotl update --channel release|beta
+        Only finished versions, or also those that are still being tested. Boxolotl
+        remembers this, and Settings has the same choice
   boxolotl autostart                     Start the machines that start by themselves
 
 Commands that delete or replace something ask first.
@@ -105,9 +108,10 @@ const FLAGS: [&str; 16] = [
     "yes", "json", "copy", "keep-disks", "tree", "fixed", "bios", "any", "skip-windows-check", "desktop", "udp", "local",
     "remove", "read-only", "install", "help",
 ];
-const VALUES: [&str; 23] = [
+const VALUES: [&str; 24] = [
     "on", "guest", "arch", "disk", "import-disk", "iso", "restore-image", "cpus", "memory", "switch", "kind", "interface",
     "size", "parent", "every", "points", "point", "drivers", "ready", "user", "ssh-key", "keyboard", "template",
+    "channel",
 ];
 
 impl Args {
@@ -475,6 +479,16 @@ fn run(a: &Args) -> Result<()> {
         "events" => c.call("events.list", Value::Null)?,
         "host" => c.call("host.info", Value::Null)?,
         "update" => {
+            if let Some(name) = a.get("channel") {
+                let beta = match name {
+                    "release" => false,
+                    "beta" => true,
+                    _ => return Err(Error::invalid("The channel is release or beta.")),
+                };
+                let mut s = c.call("host.settings", Value::Null)?["settings"].take();
+                s["beta_updates"] = beta.into();
+                c.call("host.save_settings", json!({"settings": s}))?;
+            }
             let v = c.call("app.update", json!({"now": true}))?;
             let u = &v["update"];
             if a.has("install") && !u.is_null() {

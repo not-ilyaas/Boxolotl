@@ -307,10 +307,10 @@ pub struct Outcome {
     pub worked: bool,
 }
 
-/// For people: "0.2.0" or "0.2.0, test 3".
+/// For people: "0.2.0" or "0.2.0 beta 3".
 pub(super) fn version_of(tag: &str) -> Option<String> {
     let (x, y, z, test) = number(tag)?;
-    Some(if test == FINISHED { format!("{x}.{y}.{z}") } else { format!("{x}.{y}.{z}, test {test}") })
+    Some(if test == FINISHED { format!("{x}.{y}.{z}") } else { format!("{x}.{y}.{z} beta {test}") })
 }
 
 /// The process that stays behind after an update, see `Place::finish`.

@@ -1403,6 +1403,7 @@ impl Manager {
                 "settings": paths.settings()?,
                 "vm_folder": paths.default_vm_folder()?,
                 "disk_folder": paths.default_disk_folder()?,
+                "beta_updates": update::beta(paths)?,
                 "start_at_login": login::enabled(),
             })),
             "host.save_settings" => {

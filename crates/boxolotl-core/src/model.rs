@@ -767,6 +767,9 @@ pub struct HostSettings {
     pub keep_awake: bool,
     /// Ask GitHub once a day whether a newer Boxolotl is out.
     pub check_updates: bool,
+    /// Also hear of versions that are still being tested. Without a choice, only
+    /// those do who have such a version.
+    pub beta_updates: Option<bool>,
     pub qemu_path: Option<PathBuf>,
 }
 impl Default for HostSettings {
@@ -778,6 +781,7 @@ impl Default for HostSettings {
             capture_system_keys: false,
             keep_awake: true,
             check_updates: true,
+            beta_updates: None,
             qemu_path: None,
         }
     }
