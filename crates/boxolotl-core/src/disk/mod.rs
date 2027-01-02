@@ -248,7 +248,7 @@ fn find_parent(child: &Path, names: &[String], fits: &dyn Fn(&Path) -> Result<bo
 fn wrong_parent(p: &Path) -> Error {
     Error::new(
         "parent_mismatch",
-        format!("{} was changed after the differencing disk was made, so they no longer fit together.", p.display()),
+        format!("{} is not the disk that this one was made from, or it was changed since. They do not fit together.", p.display()),
     )
 }
 
@@ -325,7 +325,7 @@ pub(crate) fn create_new(path: &Path) -> Result<File> {
     }
     let f = OpenOptions::new().read(true).write(true).create_new(true).open(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
-            Error::new("exists", format!("{} already exists.", path.display()))
+            Error::new("exists", format!("{} already exists. Choose another name.", path.display()))
         } else {
             Error::io(format!("Could not create {}", path.display()), e)
         }

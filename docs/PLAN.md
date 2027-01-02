@@ -522,6 +522,10 @@ a row.
       an adapter, and a Debian, off and saved. The file systems have no errors, checkpoints included
 - [x] Hyper-V accepts the VHD and VHDX that Boxolotl writes, and Debian starts in Hyper-V from a VHDX that
       Boxolotl made of Debian's QCOW2 image (2027-01-01)
+- [x] The disk tools work on a Mac (2027-01-01, 0.2.0): `scripts/try-disks.sh` creates, converts, resizes,
+      compacts, merges and reconnects raw, VHD and VHDX disks with the real command, and compares every byte.
+      Two disks with checkpoints that Hyper-V made are among them
+- [ ] The same in the window
 - [x] A generation 1 machine exported from Hyper-V, with its `.vmcx` file and a checkpoint, is imported and
       starts on a Mac from its BIOS. Its disk counts its starts and went on with the right number
       (2027-01-01, 0.2.0 test 3)
@@ -579,18 +583,18 @@ a row.
 
 Works on a Mac:
 
-- External switches
+- External and internal switches
 - Screens of QEMU machines in Boxolotl's own window
 - A shared clipboard with Windows
+- Machines from Hyper-V with their settings, and machines with a BIOS
+- VHD and VHDX: create, convert, resize, compact, merge and reconnect
+- USB sticks and drives handed to a guest
 
 Written, and tested without a Mac:
 
-- Machines from Hyper-V with their settings, and machines with a BIOS
-- VHD and VHDX: create, resize, compact, merge and reconnect
-- Internal switches, and external and internal switches for QEMU machines
+- External and internal switches for QEMU machines
 - Limits for drives, weight for processors, pictures of the screen
 - Replicas on another Mac, and moving machines there
-- USB sticks and drives handed to a guest
 
 Still open:
 

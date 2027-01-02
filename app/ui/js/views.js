@@ -51,7 +51,7 @@ const layouts = { fixed: 'fixed size', dynamic: 'grows as it fills', differencin
 let shown = null;
 
 async function look(path) {
-  const p = path || await u.pickPath({ title: 'Disk', extensions: ['img', 'raw', 'vhd', 'vhdx', 'qcow2', 'iso'] });
+  const p = path || await u.pickPath({ title: 'Disk', extensions: ['img', 'raw', 'vhd', 'vhdx', 'avhd', 'avhdx', 'qcow2', 'iso'] });
   if (p) await attempt(async () => { shown = await call('disk.inspect', { path: p }); });
 }
 async function run(method, params, done) {
@@ -69,7 +69,7 @@ async function newDisk() {
     u.field('Format', u.select(s.format, [['raw', 'Raw, for this Mac'], ['vhdx', 'VHDX, for Hyper-V'], ['vhd', 'VHD, for old Hyper-V']], set('format'))),
     u.field('Space', u.select(s.layout, [['dynamic', 'Grows as it fills'], ['fixed', 'Reserve all of it now'], ...(s.format === 'raw' ? [] : [['differencing', 'Only the differences to another disk']])], set('layout'))),
     s.layout === 'differencing'
-      ? u.field('Parent disk', h('div', { class: 'file' }, h('span', { title: s.parent }, s.parent ? u.fileName(s.parent) : 'None chosen'), button('Choose', async () => { const p = await u.pickPath({ title: 'Parent disk', extensions: [s.format] }); if (p) { s.parent = p; u.redraw(); } })), 'Do not change the parent afterwards, or this disk becomes useless.')
+      ? u.field('Parent disk', h('div', { class: 'file' }, h('span', { title: s.parent }, s.parent ? u.fileName(s.parent) : 'None chosen'), button('Choose', async () => { const p = await u.pickPath({ title: 'Parent disk', extensions: [s.format, `a${s.format}`] }); if (p) { s.parent = p; u.redraw(); } })), 'Do not change the parent afterwards, or this disk becomes useless.')
       : u.field('Size in GB', u.number(s.size, (x) => { s.size = x; }, { max: 65536 })),
     h('footer', null, button('Cancel', () => close()), h('button', { class: 'primary', disabled: s.layout === 'differencing' ? !s.parent : !s.size }, 'Continue'))), 'small');
   const ext = s.format === 'raw' ? 'img' : s.format;
@@ -83,7 +83,8 @@ async function convertDisk() {
     h('footer', null, button('Cancel', () => close()))), 'small');
   if (!format) return;
   const ext = format === 'raw' ? 'img' : format;
-  const to = await u.pickPath({ title: 'Save as', save: shown.path.replace(/\.[^./\\]*$/, `.${ext}`), extensions: [ext] });
+  const name = shown.path.replace(/\.[^./\\]*$/, '');
+  const to = await u.pickPath({ title: 'Save as', save: `${name}${shown.path === `${name}.${ext}` ? ' copy' : ''}.${ext}`, extensions: [ext] });
   if (to) await run('disk.convert', { from: shown.path, to, format }, () => 'Converted.');
 }
 async function growDisk() {
@@ -105,7 +106,7 @@ async function mergeDisk() {
   });
 }
 async function reconnectDisk() {
-  const parent = await u.pickPath({ title: 'Parent disk', extensions: ['vhd', 'vhdx'] });
+  const parent = await u.pickPath({ title: 'Parent disk', extensions: [shown.format, `a${shown.format}`] });
   if (!parent) return;
   const go = async (any) => { shown = await call('disk.reconnect', { path: shown.path, parent, any }); u.toast('Reconnected.'); };
   await attempt(async () => {

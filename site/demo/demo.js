@@ -539,13 +539,13 @@
     'disks.list': (w) => allDisks(w).map((x) => ({ machine: x.m.config.name, path: x.path })).sort((a, b) => a.machine.localeCompare(b.machine)),
     'disk.inspect': (w, p) => inspect(w, p.path),
     'disk.create': (w, p) => {
-      if (w.files.has(p.path)) fail('exists', `${p.path} already exists.`);
+      if (w.files.has(p.path)) fail('exists', `${p.path} already exists. Choose another name.`);
       const parent = p.parent && diskAt(w, p.parent).disk;
       const size = parent ? parent.virtual_size : p.size_gib * GIB;
       return work(w, `Creating ${fileName(p.path)}`, 900, () => { w.files.set(p.path, disk(0, 0, { format: p.format, layout: p.layout, virtual_size: size, allocated: p.layout === 'fixed' ? size : 4 * MIB, parent: p.parent || null })); });
     },
     'disk.convert': (w, p) => {
-      if (w.files.has(p.to)) fail('exists', `${p.to} already exists.`);
+      if (w.files.has(p.to)) fail('exists', `${p.to} already exists. Choose another name.`);
       const d = diskAt(w, p.from).disk;
       return work(w, `Converting ${fileName(p.from)}`, 2600, () => { w.files.set(p.to, { ...d, format: p.format, layout: 'dynamic', parent: null }); });
     },
@@ -562,7 +562,7 @@
     },
     'disk.reconnect': (w, p) => {
       const d = diskAt(w, p.path).disk;
-      if (!p.any && p.parent !== d.parent) fail('parent_mismatch', `${p.parent} was changed after the differencing disk was made, so they no longer fit together.`);
+      if (!p.any && p.parent !== d.parent) fail('parent_mismatch', `${p.parent} is not the disk that this one was made from, or it was changed since. They do not fit together.`);
       d.parent = p.parent;
       return inspect(w, p.path);
     },

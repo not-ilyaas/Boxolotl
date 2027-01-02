@@ -135,7 +135,7 @@ pub fn allocated_bytes(meta: &Metadata) -> u64 {
 /// until one of the copies changes. Elsewhere, at least the holes stay holes.
 pub fn clone_file(from: &Path, to: &Path) -> Result<()> {
     if to.exists() {
-        return Err(Error::new("exists", format!("{} already exists.", to.display())));
+        return Err(Error::new("exists", format!("{} already exists. Choose another name.", to.display())));
     }
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;

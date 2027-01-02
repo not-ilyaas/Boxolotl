@@ -68,6 +68,11 @@ jobs:
           "$app/boxolotl-app" & pid=$!
           sleep 8
           kill $pid
+      - name: Try the disk tools
+        run: |
+          mkdir -p /tmp/disks
+          BOXOLOTL_HOME=/tmp/bx-disks bash scripts/try-disks.sh "$PWD/dist/Boxolotl.app/Contents/MacOS/boxolotl" /tmp/disks || { cat "/tmp/disks/Disk check/log.txt"; exit 1; }
+        timeout-minutes: 5
       - name: Update itself
         run: ./scripts/try-update.sh
         timeout-minutes: 5
